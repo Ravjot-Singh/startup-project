@@ -35,8 +35,8 @@ def verify(request: Request):
 
 
 def apply_opt_out_words(customer: Customer | None, text: str) -> None:
-    """'STOP' switches the customer's WhatsApp messages off, 'START' back on. The reply is still kept
-    (and shown under Needs you) so the owner knows."""
+    """'STOP' switches the customer's WhatsApp messages off, 'START' back on. On WhatsApp Business (Meta)
+    the reply is also kept (and shown under Needs you) so the owner knows; the demo channels keep no replies."""
     word = " ".join((text or "").lower().replace(".", " ").replace("!", " ").split())
     if customer is None:
         return
@@ -105,15 +105,15 @@ def handle_waweb(db: Session, event: dict) -> None:
         phone, text = str(event.get("from") or "")[:20], (event.get("text") or "")[:4000]
         if not phone or not text:
             return
+        # Replies on the demo channels are never stored or shown (the demo number is often someone's own phone,
+        # and its chats are none of the dashboard's business). A customer's message is only used to mark them
+        # known to the demo number and for the STOP / START words.
         customer = db.scalar(select(Customer).where(Customer.phone == phone))
         if customer is None:
-            # The demo number is often someone's own phone: their friends' and family's chats are none of the
-            # dashboard's business, so they are not stored or shown.
             return
         if customer.waweb_known_at is None:
             customer.waweb_known_at = clock.now()  # they wrote first: the demo number may now write to them
         apply_opt_out_words(customer, text)
-        db.add(InboundMessage(customer_id=customer.id, phone=phone, text=text, channel="waweb"))
     elif kind == "connection":
         log.info("WhatsApp demo number: %s %s", event.get("state"), event.get("me") or "")
     db.commit()

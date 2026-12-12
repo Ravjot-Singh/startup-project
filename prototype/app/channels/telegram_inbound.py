@@ -1,7 +1,8 @@
 """Messages people send to the Telegram bot.
 
   /start <code>  from a customer's invite link: connects that Telegram chat to the customer
-  anything else  kept as a reply (shown under "Needs you"); STOP / START work like on WhatsApp
+  STOP / START    switch the customer's messages off / on, like on WhatsApp
+  anything else  ignored: replies on the demo channels are never stored or shown
 
 On a computer the app fetches them itself (TelegramPoller, long polling). Online, Telegram calls
 POST /webhooks/telegram instead (app/routes/webhooks.py); both end up in handle_update.
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import clock, config
 from app.channels.telegram import TelegramChannel, TelegramError, find_by_link_code
-from app.models import Customer, InboundMessage
+from app.models import Customer
 
 log = logging.getLogger("reminders.telegram")
 
@@ -58,16 +59,13 @@ def handle_update(db: Session, update: dict, channel: TelegramChannel | None = N
         parts = text.split(maxsplit=1)
         _link(db, channel, chat_id, parts[1].strip() if len(parts) > 1 else "")
         return
-    if not text:
-        kind = next((k for k in ("photo", "document", "voice", "audio", "video", "sticker", "contact", "location") if k in msg), "message")
-        text = f"[{kind}]"
     customer = db.scalar(select(Customer).where(Customer.telegram_chat_id == chat_id))
-    was_in = customer.whatsapp_opt_in if customer else None
+    if customer is None or not text:
+        return
+    was_in = customer.whatsapp_opt_in
     apply_opt_out_words(customer, text)
-    phone = customer.phone if customer and customer.phone else f"tg:{chat_id}"
-    db.add(InboundMessage(customer_id=customer.id if customer else None, phone=phone[:20], text=text, channel="telegram"))
     db.commit()
-    if customer is not None and was_in != customer.whatsapp_opt_in:
+    if was_in != customer.whatsapp_opt_in:
         _reply(channel, chat_id, "Okay, you won't get more messages from us. Send START to turn them back on."
                if not customer.whatsapp_opt_in else "Welcome back! Messages are switched on again.")
 

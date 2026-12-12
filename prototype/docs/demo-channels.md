@@ -59,7 +59,7 @@ WhatsApp bans numbers that message strangers in bulk or get reported. The app is
   the reason shown. You can list your own test phones under *Safety limits → Also allowed*.
 - **One message at a time**, with a random pause (8–20 seconds by default) and “typing…” before each one.
 - **A daily limit** (30 by default, never more than 100).
-- It marks replies as read and doesn't appear “online” all the time, like a person using WhatsApp Web.
+- It doesn't appear “online” all the time, and it never marks chats as read.
 
 Even so, use a number you can afford to lose, keep demos small, and don't send promotions to people who
 don't know the number.
@@ -68,15 +68,17 @@ don't know the number.
 
 A bot can only message people who pressed **Start** on it. Each customer's page has their own invite link
 and QR code (*How we reach them → Telegram*). When they open it and press Start, they're connected and the
-bot confirms. Their replies appear under *Needs you*; **STOP** and **START** work like on WhatsApp.
+bot confirms. **STOP** and **START** work like on WhatsApp.
 
 If the link or QR code doesn't work on their phone (the Start button on the t.me web page does nothing
 without the Telegram app, and Telegram's own "Scan QR" only reads login codes), they can search for the
 bot in Telegram and send `/start` followed by the code shown under the QR, e.g. `/start QN95PRU2`.
 Codes have no look-alike characters, and capitals and spaces don't matter.
 
-The demo WhatsApp number is often someone's own phone: the sender never marks chats as read, and chats
-from people who aren't customers are ignored (not stored or shown).
+**Replies are not kept on the demo channels.** The demo WhatsApp number is often someone's own phone, so
+what people write to it or to the bot is never stored or shown. A customer's message only marks them as
+known to the demo number, and STOP / START still switch their messages off and on (the customer page shows
+it). Replies on the WhatsApp Business (Meta) number still appear under *Needs you* as before.
 
 ## A 5-minute demo
 
@@ -89,8 +91,8 @@ from people who aren't customers are ignored (not stored or shown).
    time without touching anything.
 5. **Daily reminders.** Settings → set *Daily reminders go out from* to the current hour, then press
    *Run the scheduler now* on Today (or wait a minute). Every customer whose schedule step is due gets their reminder.
-6. **Reply.** Reply “paid today” from the phone: it pops up on Today under *Needs you*. Reply **STOP** and
-   the customer is switched off.
+6. **STOP.** Reply **STOP** to the bot: it confirms, and the customer's page shows reminders switched
+   off. **START** turns them back on.
 
 ## Online (Render)
 

@@ -1,4 +1,4 @@
-"""Unofficial WhatsApp (demo number) channel: hand-off to the Node sender, safety rules, receipts and replies."""
+"""Unofficial WhatsApp (demo number) channel: hand-off to the Node sender, safety rules, receipts, STOP (replies are not kept)."""
 
 import json
 from datetime import datetime, timedelta
@@ -133,8 +133,7 @@ def test_a_reply_marks_the_customer_known_and_stop_works(sidecar, db):
     assert waweb.waweb_channel(db).unavailable_reason(db, c) is None
     handle_waweb(db, {"type": "inbound", "from": "919800000001", "text": "Stop", "id": "A2"})
     assert db.get(Customer, c.id).whatsapp_opt_in is False
-    texts = [(m.text, m.channel, m.customer_id) for m in db.scalars(select(InboundMessage).order_by(InboundMessage.id))]
-    assert texts == [("hi", "waweb", c.id), ("Stop", "waweb", c.id)]
+    assert db.scalar(select(InboundMessage)) is None  # replies on the demo number are never kept
 
 
 def test_chats_from_people_who_are_not_customers_are_ignored(sidecar, db):
@@ -154,10 +153,12 @@ def test_unconfirmed_handoffs_are_marked_failed(db):
 
 def test_webhook_needs_the_shared_secret(sidecar, client, db):
     customer(db)
-    event = {"type": "inbound", "from": "919800000001", "text": "paid", "id": "A"}
+    event = {"type": "inbound", "from": "919800000001", "text": "hi", "id": "A"}
     assert client.post("/webhooks/waweb", json=event, headers={"X-Waweb-Secret": "wrong"}).status_code == 401
+    assert db.scalar(select(Customer.waweb_known_at)) is None
     assert client.post("/webhooks/waweb", json=event, headers={"X-Waweb-Secret": "s" * 40}).status_code == 200
-    assert db.scalar(select(InboundMessage.text)) == "paid"
+    db.expire_all()
+    assert db.scalar(select(Customer.waweb_known_at)) is not None
 
 
 def test_webhook_is_off_when_the_channel_is(client, monkeypatch):

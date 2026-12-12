@@ -134,7 +134,9 @@ and showing the app; the spare number can be banned by WhatsApp, so never use yo
 - Each customer's page has **How we reach them**: the channel to use, their Telegram invite link and QR
   code, and whether the spare number may write to them yet (they must send it “hi” first).
 - Pages update by themselves while open (the **Live** dot): you see messages being sent, delivered and
-  read, and replies arrive under *Needs you*.
+  read.
+- Replies to the spare number or the bot are not kept or shown (only STOP / START are acted on). Replies
+  under *Needs you* come from the WhatsApp Business number only.
 
 The full setup and a short demo script are in `docs/demo-channels.md`.
 

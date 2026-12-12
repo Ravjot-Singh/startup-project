@@ -1,4 +1,4 @@
-"""Telegram bot channel: sending text and files, connecting customers, replies and STOP."""
+"""Telegram bot channel: sending text and files, connecting customers, STOP / START (replies are not kept)."""
 
 import json
 
@@ -82,7 +82,7 @@ def test_unconnected_customer_is_unavailable(bot, db):
     assert tg.telegram_channel().unavailable_reason(db, make_customer(db)) == "not connected to Telegram yet"
 
 
-# ---------- connecting and replies ----------
+# ---------- connecting, STOP / START ----------
 
 def update(chat_id, text):
     return {"update_id": 1, "message": {"message_id": 9, "chat": {"id": int(chat_id), "type": "private"}, "text": text}}
@@ -142,41 +142,47 @@ def test_one_chat_belongs_to_one_customer(bot, db):
     assert db.get(Customer, a.id).telegram_chat_id is None and db.get(Customer, b.id).telegram_chat_id == "777"
 
 
-def test_reply_is_kept_and_stop_switches_messages_off(bot, db):
+def test_replies_are_not_kept_but_stop_switches_messages_off(bot, db):
     replies = bot.post(f"{BASE}/sendMessage").mock(return_value=ok({"message_id": 1}))
     c = make_customer(db, telegram_chat_id="777")
     handle_update(db, update("777", "Will pay tomorrow"), tg.telegram_channel())
+    assert not replies.called  # an ordinary reply: nothing kept, nothing answered
     handle_update(db, update("777", "STOP"), tg.telegram_channel())
-    kept = db.scalars(select(InboundMessage).order_by(InboundMessage.id)).all()
-    assert [(m.text, m.channel, m.customer_id, m.phone) for m in kept] == [
-        ("Will pay tomorrow", "telegram", c.id, "919800000001"), ("STOP", "telegram", c.id, "919800000001")]
     assert db.get(Customer, c.id).whatsapp_opt_in is False
     assert "won't get more messages" in json.loads(replies.calls[-1].request.content)["text"]
+    handle_update(db, update("777", "START"), tg.telegram_channel())
+    assert db.get(Customer, c.id).whatsapp_opt_in is True
+    assert db.scalar(select(InboundMessage)) is None
 
 
-def test_message_from_a_stranger_is_kept_with_the_chat_id(bot, db):
+def test_message_from_a_stranger_is_ignored(bot, db):
     handle_update(db, update("999", "hello?"), None)
-    m = db.scalar(select(InboundMessage))
-    assert m.customer_id is None and m.phone == "tg:999"
+    assert db.scalar(select(InboundMessage)) is None
 
 
 def test_poller_fetches_and_handles_updates(bot, db):
     from sqlalchemy.orm import sessionmaker
 
-    bot.post(f"{BASE}/getUpdates").mock(return_value=ok([update("999", "hi")]))
+    bot.post(f"{BASE}/sendMessage").mock(return_value=ok({"message_id": 1}))
+    c = make_customer(db)
+    bot.post(f"{BASE}/getUpdates").mock(return_value=ok([update("999", f"/start {tg.ensure_link_code(db, c)}")]))
     poller = TelegramPoller(tg.telegram_channel(), sessionmaker(bind=db.get_bind()))
     assert poller.poll_once(timeout=0) == 1 and poller.offset == 2
-    assert db.scalar(select(InboundMessage.text)) == "hi"
+    db.expire_all()
+    assert db.get(Customer, c.id).telegram_chat_id == "999"
 
 
 # ---------- webhook and pages ----------
 
 def test_webhook_needs_telegrams_secret(bot, client, db):
-    r = client.post("/webhooks/telegram", json=update("999", "hi"), headers={"X-Telegram-Bot-Api-Secret-Token": "wrong"})
-    assert r.status_code == 401
-    r = client.post("/webhooks/telegram", json=update("999", "hi"),
-                    headers={"X-Telegram-Bot-Api-Secret-Token": config.TELEGRAM_WEBHOOK_SECRET})
-    assert r.status_code == 200 and db.scalar(select(InboundMessage.text)) == "hi"
+    bot.post(f"{BASE}/sendMessage").mock(return_value=ok({"message_id": 1}))
+    c = make_customer(db)
+    start = update("999", f"/start {tg.ensure_link_code(db, c)}")
+    r = client.post("/webhooks/telegram", json=start, headers={"X-Telegram-Bot-Api-Secret-Token": "wrong"})
+    assert r.status_code == 401 and db.get(Customer, c.id).telegram_chat_id is None
+    r = client.post("/webhooks/telegram", json=start, headers={"X-Telegram-Bot-Api-Secret-Token": config.TELEGRAM_WEBHOOK_SECRET})
+    db.expire_all()
+    assert r.status_code == 200 and db.get(Customer, c.id).telegram_chat_id == "999"
 
 
 def test_webhook_is_off_without_a_bot(client, monkeypatch):

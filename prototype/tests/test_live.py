@@ -32,11 +32,13 @@ def test_reports_each_status_change_once_and_new_replies(db):
     assert w.changes() == []  # nothing new
 
     handle_waweb(db, {"type": "status", "id": "waweb:1", "status": "delivered"})
-    handle_waweb(db, {"type": "inbound", "from": "919800000001", "text": "paid today", "id": "x"})
+    handle_waweb(db, {"type": "inbound", "from": "919800000001", "text": "on the demo number", "id": "x"})  # not kept
+    db.add(InboundMessage(customer_id=c.id, phone=c.phone, text="paid today", channel="meta"))  # a Meta reply
+    db.commit()
     events = w.changes()
     assert [e["kind"] for e in events] == ["message", "reply"]
     assert events[0]["status_label"] == "Delivered"
-    assert events[1]["text"] == "paid today" and events[1]["channel_label"] == "WhatsApp (demo number)"
+    assert events[1]["text"] == "paid today"
 
 
 def test_stream_needs_login(client):
