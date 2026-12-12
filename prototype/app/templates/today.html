@@ -41,7 +41,7 @@
   </div>
 </section>
 
-<section class="card section" aria-labelledby="needs">
+<section class="card section" aria-labelledby="needs" id="live-needs" data-live>
   <div class="card-head">
     <h2 id="needs">Needs you</h2>
     {% if v.needs_count %}<span class="badge warn">{{ v.needs_count }}</span>{% endif %}
@@ -118,7 +118,7 @@
   {% endif %}
 </section>
 
-<section class="card section" aria-labelledby="outgoing">
+<section class="card section" aria-labelledby="outgoing" id="live-outgoing" data-live>
   <div class="card-head">
     <h2 id="outgoing">Going out today</h2>
     <span class="status-line small muted">
@@ -141,13 +141,13 @@
     </li>
     {% endfor %}
   </ul>
-  {% if not v.status.paused and v.has_waiting %}
-  <form method="post" action="/reminders/run" class="section">{{ csrf_input(request) }}
-    <button class="secondary">Send now instead of waiting</button>
-  </form>
-  {% endif %}
   {% else %}
   <p class="empty">Nothing to send today.</p>
+  {% endif %}
+  {% if not v.status.paused %}
+  <form method="post" action="/reminders/run" class="section">{{ csrf_input(request) }}
+    <button class="secondary">{{ 'Send now instead of waiting' if v.has_waiting else 'Run the scheduler now' }}</button>
+  </form>
   {% endif %}
 </section>
 

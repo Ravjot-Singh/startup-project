@@ -43,5 +43,6 @@
 {% if flash %}<div class="alert {{ flash.kind }}" role="status">{{ flash.text }}</div>{% endif %}
 {% block content %}{% endblock %}
 </main>
+{% if request.session.get('user') %}<script src="/static/live.js?v={{ asset_v }}" defer></script>{% endif %}
 </body>
 </html>

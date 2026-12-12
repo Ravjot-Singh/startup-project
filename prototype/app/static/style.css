@@ -191,3 +191,22 @@ fieldset.split legend { font-weight: 650; padding: 0; margin-bottom: 4px; }
 .prose table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; }
 .prose th, .prose td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .prose th { font-weight: 650; }
+
+/* ---------- live updates (static/live.js) ---------- */
+.live-pill { position: fixed; left: 12px; bottom: 16px; z-index: 30; font-size: .75rem; font-weight: 600; padding: 2px 10px 2px 22px;
+  border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.live-pill::before { content: ""; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--muted); }
+.live-pill.on { background: var(--ok-soft); color: var(--ok); }
+.live-pill.on::before { background: var(--ok); animation: live-pulse 2s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: .35; } }
+.toasts { position: fixed; right: 12px; bottom: 16px; z-index: 40; display: flex; flex-direction: column; gap: 8px;
+  max-width: min(380px, calc(100vw - 24px)); pointer-events: none; }
+.toast { padding: 10px 14px; border-radius: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .12); font-size: .9rem; transition: opacity .5s, transform .5s; }
+.toast.ok { border-left: 4px solid var(--ok); }
+.toast.error { border-left: 4px solid var(--danger); }
+.toast.warn { border-left: 4px solid var(--warn); }
+.toast.reply, .toast.info { border-left: 4px solid var(--accent); }
+.toast.out { opacity: 0; transform: translateY(6px); }
+@media (prefers-reduced-motion: reduce) { .live-pill.on::before { animation: none; } .toast { transition: none; } }
+@media (max-width: 720px) { .toasts, .live-pill { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px); } }

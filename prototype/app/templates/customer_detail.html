@@ -91,7 +91,7 @@
 </section>
 {% endif %}
 
-<section class="card section" aria-labelledby="remind">
+<section class="card section" aria-labelledby="remind" id="live-remind" data-live>
   <div class="card-head">
     <h2 id="remind">Reminders</h2>
     <form method="post" action="/customers/{{ c.id }}/pause">{{ csrf_input(request) }}
@@ -118,7 +118,7 @@
     <button class="secondary">Send reminder now (₹{{ due | inr }})</button>
   </form>
   {% endif %}
-  <details class="section" {{ 'open' if values.get('on') }}>
+  <details class="section" data-key="remind-later" {{ 'open' if values.get('on') }}>
     <summary>Remind on a date and time</summary>
     <form method="post" action="/customers/{{ c.id }}/remind-later" class="form-grid">{{ csrf_input(request) }}
       <div class="field">
@@ -304,7 +304,7 @@
   </form>
 </details>
 
-<section class="card section" aria-labelledby="sent">
+<section class="card section" aria-labelledby="sent" id="live-sent" data-live>
   <h2 id="sent">Messages</h2>
   {% if logs or replies %}
   <ul class="list">
@@ -319,7 +319,7 @@
     {% for l in logs %}
     <li>
       <div class="grow">
-        <details>
+        <details data-key="m{{ l.id }}">
           <summary>{{ l.run_date | when(today) }} · {{ l | message_label }} · ₹{{ l.amount_due | inr }}</summary>
           <div class="message-text">{{ l.message_preview }}</div>
           {% if l.error %}<p class="muted small">{{ l.error }}</p>{% endif %}

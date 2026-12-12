@@ -8,7 +8,7 @@
   </div>
 </div>
 
-<section class="card" aria-labelledby="replies">
+<section class="card" aria-labelledby="replies" id="live-replies" data-live>
   <h2 id="replies">Replies from customers</h2>
   {% if replies %}
   <ul class="list">
@@ -28,7 +28,7 @@
   {% else %}<p class="empty">No replies yet.</p>{% endif %}
 </section>
 
-<section class="card section" aria-labelledby="sentlog">
+<section class="card section" aria-labelledby="sentlog" id="live-sent" data-live>
   <h2 id="sentlog">Sent reminders</h2>
   {% if logs %}
   <ul class="list">
@@ -36,13 +36,14 @@
     <li>
       <div class="grow">
         <div class="title"><a href="/customers/{{ l.customer.id }}">{{ l.customer.display_name }}</a></div>
-        <details>
+        <details data-key="m{{ l.id }}">
           <summary class="small">{{ l.run_date | when(today) }} · {{ l | message_label }} · ₹{{ l.amount_due | inr }}</summary>
           <div class="message-text">{{ l.message_preview }}</div>
         </details>
         {% if l.error %}<div class="muted small">{{ l.error }}</div>{% endif %}
       </div>
-      <span class="badge {{ l.status }} end">{{ l.status | status_label }}</span>
+      <span class="end small muted">{{ l.channel | channel_label }}</span>
+      <span class="badge {{ l.status }}" data-status-for="{{ l.id }}">{{ l.status | status_label }}</span>
     </li>
     {% endfor %}
   </ul>
