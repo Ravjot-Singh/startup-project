@@ -110,16 +110,41 @@ def telegram_channel() -> TelegramChannel:
     return _channel(config.TELEGRAM_BOT_TOKEN)
 
 
+# Codes get typed by hand off a screen, so they use no look-alike characters (no 0/O, 1/I/L).
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+CODE_LENGTH = 8
+
+
+def canonical_code(code: str) -> str:
+    """A code as typed, made comparable: case, spaces and dashes ignored, look-alike characters merged."""
+    code = "".join(ch for ch in code.upper() if ch.isalnum())
+    return code.translate(str.maketrans({"0": "O", "1": "I", "L": "I"}))
+
+
 def ensure_link_code(db: Session, customer: Customer) -> str:
     """The code in this customer's invite link (made once, kept so links already shared keep working)."""
     if not customer.telegram_link_code:
         while True:
-            code = secrets.token_urlsafe(9)  # 12 characters: letters, digits, - and _ (allowed by Telegram)
-            if not db.scalar(select(Customer.id).where(Customer.telegram_link_code == code)):
+            code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+            if find_by_link_code(db, code) is None:
                 break
         customer.telegram_link_code = code
         db.commit()
     return customer.telegram_link_code
+
+
+def find_by_link_code(db: Session, code: str) -> Customer | None:
+    """The customer whose invite code this is: exact, or as typed by hand (see canonical_code); None if unclear."""
+    code = (code or "").strip()
+    if not code:
+        return None
+    exact = db.scalar(select(Customer).where(Customer.telegram_link_code == code))
+    if exact is not None:
+        return exact
+    wanted = canonical_code(code)
+    found = [c for c in db.scalars(select(Customer).where(Customer.telegram_link_code.is_not(None)))
+             if canonical_code(c.telegram_link_code) == wanted]
+    return found[0] if len(found) == 1 else None
 
 
 def invite_link(db: Session, customer: Customer) -> str | None:

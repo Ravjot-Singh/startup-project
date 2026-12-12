@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import clock, config
-from app.channels.telegram import TelegramChannel, TelegramError
+from app.channels.telegram import TelegramChannel, TelegramError, find_by_link_code
 from app.models import Customer, InboundMessage
 
 log = logging.getLogger("reminders.telegram")
@@ -30,10 +30,12 @@ def _reply(channel: TelegramChannel | None, chat_id: str, text: str) -> None:
 
 
 def _link(db: Session, channel: TelegramChannel | None, chat_id: str, code: str) -> None:
-    customer = db.scalar(select(Customer).where(Customer.telegram_link_code == code)) if code else None
+    customer = find_by_link_code(db, code)
     if customer is None:
+        log.info("Telegram: /start with %s", "an unknown code" if code else "no code")
         _reply(channel, chat_id, f"Hello! To get your bills and reminders from {config.BUSINESS_NAME} here, "
-                                 "please open the link they shared with you.")
+                                 "please open the link they shared with you, or send /start followed by the code "
+                                 "shown under it.")
         return
     for other in db.scalars(select(Customer).where(Customer.telegram_chat_id == chat_id, Customer.id != customer.id)):
         other.telegram_chat_id = None  # one Telegram chat belongs to one customer

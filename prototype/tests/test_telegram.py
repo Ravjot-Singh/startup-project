@@ -101,6 +101,28 @@ def test_invite_link_connects_the_customer(bot, db):
     assert "Connected!" in json.loads(replies.calls[0].request.content)["text"]
 
 
+def test_new_codes_have_no_look_alike_characters(db):
+    c = make_customer(db)
+    code = tg.ensure_link_code(db, c)
+    assert len(code) == tg.CODE_LENGTH and set(code) <= set(tg.CODE_ALPHABET)
+    assert not set(code) & set("0O1IL")
+
+
+def test_a_code_typed_by_hand_still_connects(bot, db):
+    bot.post(f"{BASE}/sendMessage").mock(return_value=ok({"message_id": 1}))
+    c = make_customer(db, telegram_link_code="lHp1eHC0mQHL")  # an older code, with look-alike characters
+    handle_update(db, update("777", "/start IHPLEHCOMQHL "), tg.telegram_channel())  # caps, I for l and 1, O for 0
+    assert db.get(Customer, c.id).telegram_chat_id == "777"
+
+
+def test_an_unclear_code_connects_nobody(db):
+    make_customer(db, telegram_link_code="AB1CD")
+    db.add(Customer(name="Other Shop", shop_name="Other Shop", phone="919800000002", telegram_link_code="ABICD"))
+    db.commit()
+    assert tg.find_by_link_code(db, "ablcd") is None  # matches both by look: refuse rather than guess
+    assert tg.find_by_link_code(db, "AB1CD").telegram_link_code == "AB1CD"  # exact still works
+
+
 def test_wrong_code_connects_nobody(bot, db):
     replies = bot.post(f"{BASE}/sendMessage").mock(return_value=ok({"message_id": 1}))
     c = make_customer(db)
