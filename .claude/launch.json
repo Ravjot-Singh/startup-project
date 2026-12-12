@@ -4,8 +4,38 @@
     {
       "name": "reminder-app",
       "runtimeExecutable": "prototype/.venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "prototype", "--port", "8000"],
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--app-dir",
+        "prototype",
+        "--port",
+        "8000"
+      ],
       "port": 8000
+    },
+    {
+      "name": "demo-local",
+      "runtimeExecutable": "prototype/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--app-dir",
+        "prototype",
+        "--port",
+        "8010"
+      ],
+      "port": 8010,
+      "env": {
+        "DATABASE_URL": "sqlite:///D:/jpal/startup-project/prototype/demo.db",
+        "LOCAL_SCHEDULER": "true",
+        "LOCAL_TICK_SECONDS": "60",
+        "WAWEB_ENABLED": "true",
+        "WAWEB_URL": "http://127.0.0.1:8110",
+        "APP_URL": "http://127.0.0.1:8010"
+      }
     }
   ]
 }

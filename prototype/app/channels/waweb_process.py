@@ -4,6 +4,7 @@ Online it runs as its own service instead (render.yaml), and WAWEB_AUTOSTART is 
 """
 
 import logging
+import os
 import shutil
 import subprocess
 import threading
@@ -48,8 +49,11 @@ class Sidecar:
             log.warning("WhatsApp demo sender not started: run  npm install  in %s first", WAWEB_DIR)
             return
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if hasattr(subprocess, "CREATE_NEW_PROCESS_GROUP") else 0
+        # PORT is this app's own port (set by hosts and dev tools); the sender must use WAWEB_URL's port instead
+        env = {k: v for k, v in os.environ.items() if k != "PORT"}
+        env |= {"WAWEB_URL": config.WAWEB_URL, "APP_URL": config.APP_URL, "WAWEB_SECRET": config.WAWEB_SECRET}
         self.proc = subprocess.Popen([node, "index.js"], cwd=WAWEB_DIR, stdout=subprocess.PIPE,
-                                     stderr=subprocess.STDOUT, creationflags=flags)
+                                     stderr=subprocess.STDOUT, creationflags=flags, env=env)
         threading.Thread(target=_pipe_logs, args=(self.proc,), name="waweb-logs", daemon=True).start()
         log.info("WhatsApp demo sender started (pid %s)", self.proc.pid)
 

@@ -34,6 +34,18 @@ Bills, catalogues and offer photos go on every channel, with the same text as th
 
 4. Start the app as usual. It starts the WhatsApp demo sender and fetches Telegram messages by itself.
    `python -m app.check` shows whether both are working.
+
+   **If `DATABASE_URL` in `.env` is the live Neon database**, the app on your computer works on the live
+   data and does not send automatically (no built-in timer). For a demo, use a separate local database
+   instead, without changing `.env`: in the Claude desktop app start the **demo-local** preview
+   (`.claude/launch.json`; port 8010, its own `prototype/demo.db`, timer every minute, demo sender on).
+   Fill it with sample customers once:
+
+   ```powershell
+   $env:DATABASE_URL="sqlite:///D:/jpal/startup-project/prototype/demo.db"; prototype/.venv/Scripts/python -m app.seed --demo
+   ```
+
+   Then put your own test phone numbers on the sample customers (their page → *Contact and reminder settings*).
 5. **Log in the demo number:** Settings → *Channels* → *WhatsApp demo number* shows a QR code. On the spare
    phone: WhatsApp → Settings → **Linked devices** → **Link a device**, and scan it. The card turns
    *Connected*. The login is kept in `prototype/waweb/auth/` (never commit or share that folder).

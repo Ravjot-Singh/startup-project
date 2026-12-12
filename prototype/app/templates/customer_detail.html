@@ -219,7 +219,7 @@
 </section>
 
 {% if reach.extra %}
-<section class="card section" aria-labelledby="reach">
+<section class="card section" aria-labelledby="reach" id="live-reach" data-live>
   <h2 id="reach">How we reach them</h2>
   <form method="post" action="/customers/{{ c.id }}/channel" class="form-grid">{{ csrf_input(request) }}
     <div class="field">
