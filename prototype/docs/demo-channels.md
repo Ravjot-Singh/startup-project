@@ -70,6 +70,14 @@ A bot can only message people who pressed **Start** on it. Each customer's page 
 and QR code (*How we reach them → Telegram*). When they open it and press Start, they're connected and the
 bot confirms. Their replies appear under *Needs you*; **STOP** and **START** work like on WhatsApp.
 
+If the link or QR code doesn't work on their phone (the Start button on the t.me web page does nothing
+without the Telegram app, and Telegram's own "Scan QR" only reads login codes), they can search for the
+bot in Telegram and send `/start` followed by the code shown under the QR, e.g. `/start QN95PRU2`.
+Codes have no look-alike characters, and capitals and spaces don't matter.
+
+The demo WhatsApp number is often someone's own phone: the sender never marks chats as read, and chats
+from people who aren't customers are ignored (not stored or shown).
+
 ## A 5-minute demo
 
 1. In `.env`: `LOCAL_TICK_SECONDS=60`. Open Today in one window and the demo phone / Telegram next to it.
