@@ -106,10 +106,14 @@ def handle_waweb(db: Session, event: dict) -> None:
         if not phone or not text:
             return
         customer = db.scalar(select(Customer).where(Customer.phone == phone))
-        if customer is not None and customer.waweb_known_at is None:
+        if customer is None:
+            # The demo number is often someone's own phone: their friends' and family's chats are none of the
+            # dashboard's business, so they are not stored or shown.
+            return
+        if customer.waweb_known_at is None:
             customer.waweb_known_at = clock.now()  # they wrote first: the demo number may now write to them
         apply_opt_out_words(customer, text)
-        db.add(InboundMessage(customer_id=customer.id if customer else None, phone=phone, text=text, channel="waweb"))
+        db.add(InboundMessage(customer_id=customer.id, phone=phone, text=text, channel="waweb"))
     elif kind == "connection":
         log.info("WhatsApp demo number: %s %s", event.get("state"), event.get("me") or "")
     db.commit()

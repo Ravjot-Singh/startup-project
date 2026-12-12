@@ -190,7 +190,10 @@ def _reach(db: Session, c: Customer) -> dict:
 
         link = invite_link(db, c)
         out["tg_link"] = link
-        out["tg_qr"] = segno.make(link, error="m").svg_data_uri(scale=5, border=4, dark="black", light="white") if link else None
+        out["tg_code"] = c.telegram_link_code
+        # A PNG with whole-pixel squares on white (scanned off a laptop screen, often in dark mode): the
+        # lowest error level keeps the code small, so each square is big and sharp.
+        out["tg_qr"] = segno.make(link, error="l", micro=False).png_data_uri(scale=8, border=4, dark="black", light="white") if link else None
     if "waweb" in enabled:
         out["waweb_allowed"] = bool(c.phone and c.phone in settings.waweb_allow_phones(db))
         out["waweb_known_only"] = settings.get_bool(db, "waweb_known_only")

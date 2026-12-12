@@ -137,6 +137,12 @@ def test_a_reply_marks_the_customer_known_and_stop_works(sidecar, db):
     assert texts == [("hi", "waweb", c.id), ("Stop", "waweb", c.id)]
 
 
+def test_chats_from_people_who_are_not_customers_are_ignored(sidecar, db):
+    customer(db)
+    handle_waweb(db, {"type": "inbound", "from": "919811111111", "text": "dinner at 8?", "id": "P1"})
+    assert db.scalar(select(InboundMessage)) is None
+
+
 def test_unconfirmed_handoffs_are_marked_failed(db):
     c = customer(db)
     db.add(Message(customer=c, run_date=NOON.date(), status="sending", channel="waweb", sent_at=NOON - timedelta(hours=1)))

@@ -210,3 +210,6 @@ fieldset.split legend { font-weight: 650; padding: 0; margin-bottom: 4px; }
 .toast.out { opacity: 0; transform: translateY(6px); }
 @media (prefers-reduced-motion: reduce) { .live-pill.on::before { animation: none; } .toast { transition: none; } }
 @media (max-width: 720px) { .toasts, .live-pill { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px); } }
+
+/* QR codes: shown at their own size, never smoothed, so a phone can read them off the screen */
+img.qr { display: block; max-width: 100%; height: auto; image-rendering: pixelated; background: #fff; }

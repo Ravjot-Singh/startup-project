@@ -254,7 +254,8 @@
         {% elif reach.tg_link %}
         <div class="muted small">Not connected. Send them this link (or let them scan the code); when they press Start, they're connected.</div>
         <p class="small"><a href="{{ reach.tg_link }}" target="_blank" rel="noopener">{{ reach.tg_link }}</a></p>
-        <img src="{{ reach.tg_qr }}" alt="QR code for the Telegram invite link" width="200" height="200">
+        <img class="qr" src="{{ reach.tg_qr }}" alt="QR code for the Telegram invite link">
+        {% if reach.tg_code %}<p class="muted small">Or in Telegram, open the bot and send: <code>/start {{ reach.tg_code }}</code></p>{% endif %}
         {% else %}
         <div class="muted small">Not connected. The Telegram bot can't be reached right now, so no invite link could be made.</div>
         {% endif %}

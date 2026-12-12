@@ -155,9 +155,9 @@ export class WhatsApp {
       if (!pnJid) continue
       const text = textOf(msg.message)
       if (!text) continue
+      // Passed on only: never marked read, since the demo number is often someone's own phone and its owner
+      // should still see their other chats as unread. The app ignores senders who are not customers.
       this.notify({ type: 'inbound', from: phoneFromJid(jidNormalizedUser(pnJid)), text, id: key.id, name: msg.pushName || null })
-      // Read it, like a person would (also stops WhatsApp showing it as unanswered for long)
-      this.sock?.readMessages([key]).catch(() => {})
     }
   }
 }

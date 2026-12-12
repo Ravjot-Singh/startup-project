@@ -166,6 +166,8 @@ def test_customer_page_shows_the_invite_and_saves_the_channel(bot, logged_in, db
     c = make_customer(db)
     page = logged_in.get(f"/customers/{c.id}").text
     assert "How we reach them" in page and "https://t.me/abc_dues_bot?start=" in page
+    code = db.get(Customer, c.id).telegram_link_code
+    assert 'src="data:image/png;base64,' in page and f"/start {code}" in page  # a sharp QR, and the typed fallback
     r = logged_in.post(f"/customers/{c.id}/channel", data={"csrf_token": logged_in.csrf, "channel": "telegram"})
     assert r.status_code == 303 and db.get(Customer, c.id).channel == "telegram"
     r = logged_in.post(f"/customers/{c.id}/channel", data={"csrf_token": logged_in.csrf, "channel": "waweb"})
