@@ -125,6 +125,19 @@ is sent. Use the first week this way and check the Messages page: right people, 
 When WhatsApp is connected, go to Settings → **Who gets real messages**. Choose *Only these numbers* and add
 your own number and a few friendly customers. After a few good days, switch to *Everyone*.
 
+## Demo channels: a spare WhatsApp number and Telegram
+
+Before the WhatsApp Business account is ready, the app can also send from a **spare WhatsApp number**
+(logged in by scanning a QR code under Settings → *Channels*) or a **Telegram bot**. They are for testing
+and showing the app; the spare number can be banned by WhatsApp, so never use your business number for it.
+
+- Each customer's page has **How we reach them**: the channel to use, their Telegram invite link and QR
+  code, and whether the spare number may write to them yet (they must send it “hi” first).
+- Pages update by themselves while open (the **Live** dot): you see messages being sent, delivered and
+  read, and replies arrive under *Needs you*.
+
+The full setup and a short demo script are in `docs/demo-channels.md`.
+
 ## When something looks wrong
 
 - **A customer didn't get a reminder.** Open their page. The badge at the top shows if they opted out or are

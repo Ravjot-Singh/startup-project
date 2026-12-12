@@ -177,3 +177,11 @@ def test_disconnect(bot, logged_in, db):
     logged_in.post(f"/customers/{c.id}/telegram/disconnect", data={"csrf_token": logged_in.csrf})
     c = db.get(Customer, c.id)
     assert c.telegram_chat_id is None and c.telegram_link_code is None
+
+
+def test_check_reports_the_bot(bot):
+    from app.check import Report, check_demo_channels
+
+    report = Report()
+    check_demo_channels(report)
+    assert any("Telegram: bot @abc_dues_bot" in line for _, line in report.lines)

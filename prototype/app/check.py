@@ -73,9 +73,33 @@ def check_database(report: Report, url: str) -> None:
         engine.dispose()
 
 
+def check_demo_channels(report: Report) -> None:
+    if config.WAWEB_ENABLED:
+        from app.channels import waweb
+
+        st = waweb.status(timeout=5)
+        state = st.get("state")
+        if state == "open":
+            report.add(OK, f"WhatsApp demo number: logged in as +{st.get('me')} (spare number only: it can be banned)")
+        elif state == "offline":
+            report.add(WARN, f"WhatsApp demo sender at {config.WAWEB_URL} is not running ({st.get('error')})"
+                             + (": it starts with the app" if config.WAWEB_AUTOSTART else ""))
+        else:
+            report.add(WARN, f"WhatsApp demo number: {state}; scan the QR code on the Settings page")
+    if config.TELEGRAM_BOT_TOKEN:
+        from app.channels.telegram import TelegramError, telegram_channel
+
+        try:
+            me = telegram_channel().get_me()
+            report.add(OK, f"Telegram: bot @{me.get('username')} ({config.TELEGRAM_MODE})")
+        except TelegramError as e:
+            report.add(FAIL, f"Telegram rejected the bot token: {e}")
+
+
 def check_whatsapp(report: Report, client: httpx.Client | None = None) -> None:
     if config.WHATSAPP_PROVIDER != "meta":
-        report.add(OK, "WhatsApp: test mode (WHATSAPP_PROVIDER=dryrun): messages are listed, nothing is sent")
+        report.add(OK, "WhatsApp Business: not connected (WHATSAPP_PROVIDER=dryrun)"
+                       + ("" if config.enabled_channels() else ": test mode, messages are listed, nothing is sent"))
         return
     missing = [n for n in ("META_WA_TOKEN", "META_WA_PHONE_NUMBER_ID", "META_APP_SECRET") if not getattr(config, n)]
     if missing:
@@ -114,7 +138,9 @@ def run(client: httpx.Client | None = None) -> Report:
         report.add(WARN, "This computer uses the shared Postgres database: changes here change the live data."
                          + ("" if config.LOCAL_SCHEDULER else " Automatic sending from this computer is off."))
     if config.LOCAL_SCHEDULER:
-        report.add(OK, "Automatic sending: built-in timer every 10 minutes (LOCAL_SCHEDULER)")
+        every = config.LOCAL_TICK_SECONDS
+        report.add(OK, f"Automatic sending: built-in timer every {every // 60} minutes (LOCAL_SCHEDULER)" if every % 60 == 0 and every >= 120
+                   else f"Automatic sending: built-in timer every {every} seconds (LOCAL_SCHEDULER)")
     elif config.TICK_TOKEN:
         report.add(OK, "Automatic sending: waits for cron-job.org to call /jobs/tick (TICK_TOKEN is set)")
     else:
@@ -125,6 +151,7 @@ def run(client: httpx.Client | None = None) -> Report:
     if not config.BUSINESS_UPI_ID or config.BUSINESS_UPI_ID == "abcfrozen@okaxis":
         report.add(WARN, "BUSINESS_UPI_ID is empty or the example: bills will have no working UPI link or QR")
     check_whatsapp(report, client)
+    check_demo_channels(report)
     return report
 
 
