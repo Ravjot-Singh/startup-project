@@ -21,6 +21,7 @@ STATUS_LABELS = {
     "skipped": "Not sent",
     "cancelled": "Not needed",
     "queued": "Waiting",
+    "sending": "Sending",
     "open": "Unpaid",
     "partial": "Part paid",
     "paid": "Paid",
@@ -112,3 +113,9 @@ def message_label(msg) -> str:
 
 def status_label(status: str | None) -> str:
     return STATUS_LABELS.get(status or "", (status or "").capitalize())
+
+
+def channel_label(name: str | None) -> str:
+    from app.channels import label
+
+    return label(name)

@@ -29,7 +29,7 @@ from app.models import (
     Receipt,
 )
 from app.payments import FULLY_PAID
-from app.whatsapp.provider import MediaFile, WhatsAppProvider
+from app.whatsapp.provider import MediaFile, WhatsAppProvider, deliver
 from app.whatsapp.templates import REORDER_TEMPLATE, THANKS_TEMPLATE, render
 
 STALE_EVENT_DAYS = 3        # a payoff noticed later than this gets no thank-you (it would be odd so late)
@@ -114,7 +114,7 @@ def send(db: Session, provider: WhatsAppProvider, msg: Message, now: datetime) -
         params = [customer.display_name, ui.inr(amount), config.BUSINESS_NAME]
         msg.template_name, msg.amount_due = THANKS_TEMPLATE, amount
         msg.message_preview = render(THANKS_TEMPLATE, params)
-        return _record_result(db, msg, provider.send_template(customer.phone, THANKS_TEMPLATE, params), now)
+        return _record_result(db, msg, deliver(provider, customer, THANKS_TEMPLATE, params), now)
 
     # reorder invite
     since = msg.created_at.date() if msg.created_at else now.date()
@@ -131,4 +131,4 @@ def send(db: Session, provider: WhatsAppProvider, msg: Message, now: datetime) -
     msg.template_name = REORDER_TEMPLATE
     msg.message_preview = render(REORDER_TEMPLATE, params) + f"\n[Attached: {catalogue.filename}]"
     media = MediaFile(data=catalogue.data, mime=catalogue.content_type, filename=catalogue.filename)
-    return _record_result(db, msg, provider.send_template(customer.phone, REORDER_TEMPLATE, params, media=media), now)
+    return _record_result(db, msg, deliver(provider, customer, REORDER_TEMPLATE, params, media=media), now)

@@ -64,6 +64,15 @@ class Customer(Base):
     # automatically when a Busy upload has a bill for them.
     is_lead: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     tags: Mapped[str | None] = mapped_column(String(300))  # comma separated, lower case, e.g. "hotel,wholesale"
+    # Which channel to message them on: auto (the Settings default), meta, waweb or telegram. See app/channels.
+    channel: Mapped[str] = mapped_column(String(10), default="auto", server_default="auto")
+    # Telegram: the chat the bot talks to, set when the customer opens their invite link and presses Start
+    telegram_chat_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    telegram_link_code: Mapped[str | None] = mapped_column(String(32), unique=True)
+    telegram_linked_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # When they first messaged the unofficial WhatsApp (demo) number. That number only writes to people who
+    # wrote to it first, which keeps it safe from being reported and banned.
+    waweb_known_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     invoices: Mapped[list["Invoice"]] = relationship(back_populates="customer")
     receipts: Mapped[list["Receipt"]] = relationship(back_populates="customer")
@@ -208,6 +217,7 @@ KIND_PROMO = "promo"        # part of a promotion (campaign) to many customers o
 
 # Message statuses
 QUEUED = "queued"        # waiting to go out (scheduled_for may be later), or waiting to retry
+MSG_SENDING = "sending"  # handed to the unofficial WhatsApp sender, which paces messages; confirmed later
 SENT_STATUSES = ("sent", "delivered", "read", "dryrun")
 FAILED = "failed"        # gave up after the last retry
 SKIPPED = "skipped"      # not sent: no number, opted out, paused customer...
@@ -215,7 +225,7 @@ CANCELLED = "cancelled"  # nothing owed any more, or the owner cancelled it
 
 
 class Message(Base):
-    """Every WhatsApp message the app sends or will send (the outbox)."""
+    """Every message the app sends or will send, on any channel (the outbox)."""
 
     __tablename__ = "messages"
 
@@ -240,7 +250,11 @@ class Message(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     # Stops duplicates, e.g. "auto:<customer>:<date>" = at most one automatic reminder a day
     idempotency_key: Mapped[str | None] = mapped_column(String(100), unique=True)
+    # The channel that sent it: meta, waweb, telegram or dryrun (empty while waiting)
+    channel: Mapped[str | None] = mapped_column(String(10))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    # Changes whenever the row changes; the live view on the dashboard follows this
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=_now, onupdate=_now, index=True)
 
     customer: Mapped[Customer] = relationship()
     rule: Mapped[ReminderRule | None] = relationship()
@@ -266,14 +280,15 @@ class ReminderStep(Base):
 
 
 class InboundMessage(Base):
-    """Replies customers send back on WhatsApp (e.g. 'paid', 'call me')."""
+    """Replies customers send back on WhatsApp or Telegram (e.g. 'paid', 'call me')."""
 
     __tablename__ = "inbound_messages"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"))
-    phone: Mapped[str] = mapped_column(String(20))
+    phone: Mapped[str] = mapped_column(String(20))  # 91XXXXXXXXXX, or "tg:<chat id>" for an unknown Telegram user
     text: Mapped[str] = mapped_column(Text)
+    channel: Mapped[str] = mapped_column(String(10), default="meta", server_default="meta")
     received_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     handled: Mapped[bool] = mapped_column(Boolean, default=False)
 

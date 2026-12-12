@@ -1,0 +1,132 @@
+"""Telegram bot as a channel: https://core.telegram.org/bots/api
+
+A bot can only write to people who pressed Start on it. Each customer gets an invite link
+(t.me/<bot>?start=<code>); opening it and pressing Start connects their chat to their record
+(see app/channels/telegram_inbound.py).
+
+Telegram shows no delivered/read ticks to bots, so a message stays at "sent".
+"""
+
+import logging
+import secrets
+from functools import lru_cache
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import config
+from app.models import Customer
+from app.whatsapp.provider import MediaFile, SendResult
+
+log = logging.getLogger("reminders.telegram")
+
+API = "https://api.telegram.org"
+CAPTION_LIMIT = 1024  # Telegram's limit for a file's caption; longer text goes as its own message first
+
+
+class TelegramError(Exception):
+    pass
+
+
+class TelegramChannel:
+    name = "telegram"
+
+    def __init__(self, token: str, client: httpx.Client | None = None):
+        self.base = f"{API}/bot{token}"
+        self.client = client or httpx.Client(timeout=httpx.Timeout(40, connect=10))
+        self._username: str | None = None
+
+    # ---------- Bot API ----------
+
+    def call(self, method: str, data: dict | None = None, files: dict | None = None, timeout: float | None = None):
+        """Call a Bot API method; returns its result or raises TelegramError with Telegram's explanation."""
+        try:
+            kw = {"timeout": timeout} if timeout else {}
+            resp = (self.client.post(f"{self.base}/{method}", data=data, files=files, **kw) if files
+                    else self.client.post(f"{self.base}/{method}", json=data or {}, **kw))
+        except httpx.HTTPError as e:
+            raise TelegramError(f"network error: {e}") from None
+        try:
+            body = resp.json()
+        except ValueError:
+            raise TelegramError(f"HTTP {resp.status_code}: {resp.text[:200]}") from None
+        if not body.get("ok"):
+            raise TelegramError(f"{body.get('error_code', resp.status_code)}: {body.get('description', 'unknown error')}")
+        return body.get("result")
+
+    def get_me(self) -> dict:
+        return self.call("getMe")
+
+    def username(self) -> str | None:
+        """The bot's @username, for invite links (asked once, then remembered)."""
+        if self._username is None:
+            try:
+                self._username = self.get_me().get("username")
+            except TelegramError as e:
+                log.warning("Telegram getMe failed: %s", e)
+        return self._username
+
+    def send_text(self, chat_id: str, text: str) -> dict:
+        return self.call("sendMessage", {"chat_id": chat_id, "text": text, "disable_web_page_preview": True})
+
+    def send_file(self, chat_id: str, media: MediaFile, caption: str | None = None) -> dict:
+        kind = "photo" if media.header_type == "image" else "document"
+        data = {"chat_id": chat_id}
+        if caption:
+            data["caption"] = caption
+        method = "sendPhoto" if kind == "photo" else "sendDocument"
+        return self.call(method, data=data, files={kind: (media.filename, media.data, media.mime)}, timeout=120)
+
+    # ---------- Channel ----------
+
+    def unavailable_reason(self, db: Session | None, customer: Customer) -> str | None:
+        return None if customer.telegram_chat_id else "not connected to Telegram yet"
+
+    def send(self, customer: Customer, template_name: str, params: list[str], text: str,
+             media: MediaFile | None = None) -> SendResult:
+        chat_id = customer.telegram_chat_id
+        try:
+            if media is None:
+                sent = self.send_text(chat_id, text)
+            elif len(text) <= CAPTION_LIMIT:
+                sent = self.send_file(chat_id, media, caption=text)
+            else:
+                self.send_text(chat_id, text)
+                sent = self.send_file(chat_id, media)
+        except TelegramError as e:
+            return SendResult(ok=False, error=str(e), status="failed")
+        return SendResult(ok=True, message_id=f"tg:{chat_id}:{sent.get('message_id')}", status="sent")
+
+
+@lru_cache(maxsize=1)
+def _channel(token: str) -> TelegramChannel:
+    return TelegramChannel(token)  # one shared HTTP client for the app
+
+
+def telegram_channel() -> TelegramChannel:
+    if not config.TELEGRAM_BOT_TOKEN:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN is not set")
+    return _channel(config.TELEGRAM_BOT_TOKEN)
+
+
+def ensure_link_code(db: Session, customer: Customer) -> str:
+    """The code in this customer's invite link (made once, kept so links already shared keep working)."""
+    if not customer.telegram_link_code:
+        while True:
+            code = secrets.token_urlsafe(9)  # 12 characters: letters, digits, - and _ (allowed by Telegram)
+            if not db.scalar(select(Customer.id).where(Customer.telegram_link_code == code)):
+                break
+        customer.telegram_link_code = code
+        db.commit()
+    return customer.telegram_link_code
+
+
+def invite_link(db: Session, customer: Customer) -> str | None:
+    """t.me link that connects this customer's Telegram, or None if Telegram is off or the bot can't be reached."""
+    if not config.TELEGRAM_BOT_TOKEN:
+        return None
+    username = telegram_channel().username()
+    if not username:
+        return None
+    return f"https://t.me/{username}?start={ensure_link_code(db, customer)}"

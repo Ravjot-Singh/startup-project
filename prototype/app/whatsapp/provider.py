@@ -1,5 +1,9 @@
 """WhatsApp sending behind one interface so the provider can be swapped (Meta Cloud API, Interakt, AiSensy ...).
 
+With the extra demo channels switched on (unofficial WhatsApp, Telegram: see app/channels), get_provider
+returns a router that picks a channel per customer. Code that sends goes through deliver(), which works
+with either.
+
 A template message can carry one file in its header: a document (e.g. a bill PDF) or an image (e.g. a
 product photo). The provider uploads the file first and then sends the template pointing at it.
 """
@@ -20,6 +24,8 @@ class SendResult:
     message_id: str | None = None
     error: str | None = None
     status: str = "sent"
+    channel: str | None = None  # meta, waweb, telegram or dryrun: the one that sent it
+    skip: bool = False          # no channel can reach this customer right now: not sent, and not retried
 
 
 @dataclass
@@ -143,8 +149,29 @@ class TestGroupProvider:
         return target.send_template(to, template_name, params, media=media)
 
 
+def deliver(provider: WhatsAppProvider, customer, template_name: str, params: list[str],
+            media: MediaFile | None = None) -> SendResult:
+    """Send one message to a customer on whichever channel the provider picks for them."""
+    send_to_customer = getattr(provider, "send_to_customer", None)
+    if send_to_customer is not None:
+        from app.whatsapp.templates import render
+
+        return send_to_customer(customer, template_name, params, render(template_name, params), media)
+    if media is None:  # keeps older senders that take no file working
+        result = provider.send_template(customer.phone, template_name, params)
+    else:
+        result = provider.send_template(customer.phone, template_name, params, media=media)
+    if getattr(result, "channel", None) is None:
+        result.channel = "dryrun" if result.status == "dryrun" else getattr(provider, "name", None)
+    return result
+
+
 def get_provider(db=None) -> WhatsAppProvider:
     """The sender to use. Pass the database session so the owner's "test group only" setting applies."""
+    if config.WAWEB_ENABLED or config.TELEGRAM_BOT_TOKEN:
+        from app.channels.router import build_router
+
+        return build_router(db)
     if config.WHATSAPP_PROVIDER != "meta":
         return DryRunProvider()
     real = _meta_provider(config.META_WA_TOKEN, config.META_WA_PHONE_NUMBER_ID, config.META_WA_TEMPLATE_LANG)

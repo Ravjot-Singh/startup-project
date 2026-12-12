@@ -81,6 +81,25 @@ def signature_ok(body: bytes, header: str | None, secret: str) -> bool:
     return hmac.compare_digest(expected, header.removeprefix("sha256="))
 
 
+@router.post("/telegram")
+async def telegram_receive(request: Request, db: Session = Depends(get_db)):
+    """Telegram bot updates (TELEGRAM_MODE=webhook). Registered with  python -m app.telegram_setup."""
+    if not config.TELEGRAM_BOT_TOKEN:
+        raise HTTPException(status_code=404)
+    sent = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if not hmac.compare_digest(sent, config.TELEGRAM_WEBHOOK_SECRET):
+        raise HTTPException(status_code=401, detail="bad secret")
+    try:
+        update = json.loads(await request.body())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="invalid JSON") from None
+    from app.channels.telegram import telegram_channel
+    from app.channels.telegram_inbound import handle_update
+
+    handle_update(db, update, telegram_channel())
+    return {"ok": True}
+
+
 @router.post("/whatsapp")
 async def receive(request: Request, db: Session = Depends(get_db)):
     body = await request.body()

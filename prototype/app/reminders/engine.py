@@ -44,7 +44,7 @@ from app.models import (
     ReminderRule,
     ReminderStep,
 )
-from app.whatsapp.provider import MediaFile, WhatsAppProvider
+from app.whatsapp.provider import MediaFile, WhatsAppProvider, deliver
 from app.whatsapp.templates import BILL_TEMPLATE, render
 
 GRACE_DAYS = 3  # a missed step still goes out up to this many days late
@@ -141,7 +141,7 @@ def skip_reason(db: Session, customer: Customer, today: date, kind: str = KIND_R
         return "customer inactive"
     if not customer.whatsapp_opt_in:
         return "not opted in to WhatsApp"
-    if not customer.phone:
+    if not customer.phone and not customer.telegram_chat_id:
         return "no phone number"
     if customer.reminders_paused and kind not in (KIND_MANUAL, KIND_BILL, KIND_THANKS):
         return "reminders paused"
@@ -281,15 +281,21 @@ def send_one(db: Session, provider: WhatsAppProvider, msg: Message, now: datetim
     msg.amount_due = content.total
     msg.message_preview = render(msg.template_name, content.params)
 
-    result = provider.send_template(customer.phone, msg.template_name, content.params)
+    result = deliver(provider, customer, msg.template_name, content.params)
     return _record_result(db, msg, result, now)
 
 
 def _record_result(db: Session, msg: Message, result, now: datetime) -> str:
     msg.attempts = (msg.attempts or 0) + 1
+    if getattr(result, "channel", None):
+        msg.channel = result.channel
     if result.ok:
+        # status "sending" (unofficial WhatsApp): handed over; its receipts move it on to sent/delivered/read
         msg.status, msg.provider_msg_id, msg.error, msg.sent_at = result.status, result.message_id, None, now
         outcome = "sent"
+    elif getattr(result, "skip", False):  # no channel can reach this customer: retrying won't help
+        msg.status, msg.error = SKIPPED, result.error
+        outcome = "skipped"
     else:
         msg.error = result.error
         msg.status = FAILED if msg.attempts >= MAX_ATTEMPTS else QUEUED  # queued again = retried next tick
@@ -328,8 +334,8 @@ def _send_bill(db: Session, provider: WhatsAppProvider, msg: Message, now: datet
     msg.invoice_nos = inv.invoice_no
     msg.amount_due = max(inv.balance, Decimal(0))
     msg.message_preview = render(BILL_TEMPLATE, params) + f"\n[Attached: {pdf.filename}" + (" from Busy]" if pdf.from_busy else ", bill summary]")
-    result = provider.send_template(msg.customer.phone, BILL_TEMPLATE, params,
-                                    media=MediaFile(data=pdf.data, mime=bills.PDF_MIME, filename=pdf.filename))
+    result = deliver(provider, msg.customer, BILL_TEMPLATE, params,
+                     media=MediaFile(data=pdf.data, mime=bills.PDF_MIME, filename=pdf.filename))
     return _record_result(db, msg, result, now)
 
 
@@ -471,8 +477,8 @@ def schedule_one_off(db: Session, customer: Customer, when: datetime, note: str 
     now = now or clock.now()
     if when <= now:
         raise ScheduleError("Choose a time in the future")
-    if not customer.phone:
-        raise ScheduleError("Add a WhatsApp number for this customer first")
+    if not customer.phone and not customer.telegram_chat_id:
+        raise ScheduleError("Add a WhatsApp number (or connect Telegram) for this customer first")
     msg = Message(customer=customer, kind=KIND_ONE_OFF, run_date=when.date(), scheduled_for=when, status=QUEUED,
                   note=(note or "").strip()[:200] or None, is_promise=is_promise)
     db.add(msg)

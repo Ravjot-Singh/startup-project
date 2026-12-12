@@ -18,6 +18,7 @@ from app import config, settings, ui
 from app.models import (
     CANCELLED,
     FAILED,
+    MSG_SENDING,
     KIND_MANUAL,
     KIND_ONE_OFF,
     OPENING,
@@ -117,7 +118,7 @@ class TodayView:
 def sending_status(db: Session) -> SendingStatus:
     return SendingStatus(
         paused=settings.get_bool(db, "sending_paused"),
-        test_mode=config.WHATSAPP_PROVIDER != "meta",
+        test_mode=not config.enabled_channels(),
         run_hour=settings.get_int(db, "reminder_run_hour"),
         window_start=settings.get_int(db, "send_window_start"),
         window_end=settings.get_int(db, "send_window_end"),
@@ -160,6 +161,8 @@ def _outgoing(db: Session, status: SendingStatus, now: datetime, balances: dict[
             items.append(OutgoingItem(m.customer, _label(m), amount, "sent", "Sent (test mode)" if m.status == "dryrun" else "Sent"))
         elif m.status == FAILED:
             items.append(OutgoingItem(m.customer, _label(m), amount, "failed", f"Failed: {m.error or 'unknown error'}"))
+        elif m.status == MSG_SENDING:
+            items.append(OutgoingItem(m.customer, _label(m), amount, "waiting", "Sending now (one at a time, a few seconds apart)"))
         elif m.status == SKIPPED:
             items.append(OutgoingItem(m.customer, _label(m), amount, "skipped", f"Not sent: {m.error}"))
         elif m.status == CANCELLED:

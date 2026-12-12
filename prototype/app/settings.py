@@ -39,6 +39,17 @@ DEFAULTS: dict[str, Callable[[], str]] = {
     # handled like test mode (written and listed, not sent). Numbers are stored as 91XXXXXXXXXX, comma separated.
     "test_group_only": lambda: "false",
     "test_group_phones": lambda: "",
+    # Channel for customers whose own channel is "auto": auto (first one that can reach them, in the
+    # order Meta, unofficial WhatsApp, Telegram), meta, waweb or telegram.
+    "default_channel": lambda: "auto",
+    # Unofficial WhatsApp safety (the demo number must not get banned):
+    # at most this many messages a day, one at a time with a random pause between them,
+    "waweb_daily_cap": lambda: "30",
+    "waweb_min_gap_seconds": lambda: "8",
+    "waweb_max_gap_seconds": lambda: "20",
+    # and only to people who messaged that number first (or are listed below, as 91XXXXXXXXXX, comma separated).
+    "waweb_known_only": lambda: "true",
+    "waweb_allow_phones": lambda: "",
 }
 
 
@@ -74,6 +85,10 @@ def set_value(db: Session, key: str, value: str | int | bool) -> None:
 
 def test_group_phones(db: Session) -> set[str]:
     return {p for p in get(db, "test_group_phones").split(",") if p}
+
+
+def waweb_allow_phones(db: Session) -> set[str]:
+    return {p for p in get(db, "waweb_allow_phones").split(",") if p}
 
 
 def all_settings(db: Session) -> dict[str, str]:

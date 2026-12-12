@@ -6,12 +6,12 @@
   <div>
     <h1>{{ c.display_name }}{% if c.is_lead %} <span class="badge info">Lead</span>{% endif %}</h1>
     <p class="muted">
-      {% if c.phone %}<a href="tel:+{{ c.phone }}">+{{ c.phone }}</a> · <a href="https://wa.me/{{ c.phone }}" target="_blank" rel="noopener">Open WhatsApp</a>{% else %}No WhatsApp number{% endif %}
+      {% if c.phone %}<a href="tel:+{{ c.phone }}">+{{ c.phone }}</a> · <a href="https://wa.me/{{ c.phone }}" target="_blank" rel="noopener">Open WhatsApp</a>{% else %}No WhatsApp number{% endif %}{% if c.telegram_chat_id %} · On Telegram{% endif %}
       {% if c.area %} · {{ c.area }}{% endif %}{% if c.salesman %} · Salesman: {{ c.salesman }}{% endif %}
     </p>
   </div>
   <div>
-    {% if not c.phone %}<span class="badge failed">No number</span>
+    {% if not c.phone and not c.telegram_chat_id %}<span class="badge failed">No number</span>
     {% elif c.reminders_paused %}<span class="badge paused">Reminders paused</span>
     {% elif not c.whatsapp_opt_in %}<span class="badge skipped">Opted out</span>
     {% else %}<span class="badge ok">Reminders on</span>{% endif %}
@@ -113,7 +113,7 @@
     {% endfor %}
   </ul>
   {% endif %}
-  {% if due > 0 and c.phone and c.whatsapp_opt_in %}
+  {% if due > 0 and reach.can_message %}
   <form method="post" action="/customers/{{ c.id }}/send-now" class="section">{{ csrf_input(request) }}
     <button class="secondary">Send reminder now (₹{{ due | inr }})</button>
   </form>
@@ -157,9 +157,9 @@
         {% if inv.busy_behind %}<div class="small"><span class="badge warn">Busy not updated yet</span> Busy shows ₹{{ inv.busy_paid | inr }} paid; you recorded ₹{{ inv.amount_paid | inr }}.</div>{% endif %}
         <div class="actions small">
           <a href="/invoices/{{ inv.id }}/pdf" target="_blank" rel="noopener">View PDF{{ '' if inv.bill_file_id else ' (summary)' }}</a>
-          {% if c.phone and c.whatsapp_opt_in %}
+          {% if reach.can_message %}
           <form method="post" action="/invoices/{{ inv.id }}/send">{{ csrf_input(request) }}
-            <button class="quiet" aria-label="Send bill {{ inv.invoice_no }} on WhatsApp">Send bill</button>
+            <button class="quiet" aria-label="Send bill {{ inv.invoice_no }}">Send bill</button>
           </form>
           {% endif %}
         </div>
@@ -218,6 +218,58 @@
   {% endif %}
 </section>
 
+{% if reach.extra %}
+<section class="card section" aria-labelledby="reach">
+  <h2 id="reach">How we reach them</h2>
+  <form method="post" action="/customers/{{ c.id }}/channel" class="form-grid">{{ csrf_input(request) }}
+    <div class="field">
+      <label for="channel">Send messages by</label>
+      <select id="channel" name="channel">
+        {% for ch in reach.choices %}<option value="{{ ch }}" {{ 'selected' if (c.channel or 'auto') == ch }}>{{ ch | channel_label }}{{ ' (first one that can reach them)' if ch == 'auto' }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><button class="secondary">Save</button></div>
+  </form>
+  <ul class="list">
+    {% if 'waweb' in reach.enabled %}
+    <li>
+      <div class="grow">
+        <div class="title">WhatsApp (demo number)</div>
+        <div class="muted small">
+          {% if not c.phone %}Add their WhatsApp number first.
+          {% elif c.waweb_known_at %}Ready: they messaged the demo number on {{ c.waweb_known_at | when(today) }}.
+          {% elif reach.waweb_allowed or not reach.waweb_known_only %}Ready (on your allowed list in Settings).
+          {% else %}Not yet: to keep the demo number safe, it only writes to people who wrote to it first. Ask them to send “hi” to it.{% endif %}
+        </div>
+      </div>
+      {% if c.phone and (c.waweb_known_at or reach.waweb_allowed or not reach.waweb_known_only) %}<span class="badge ok end">Ready</span>{% else %}<span class="badge skipped end">Not yet</span>{% endif %}
+    </li>
+    {% endif %}
+    {% if 'telegram' in reach.enabled %}
+    <li style="flex-wrap: wrap">
+      <div class="grow">
+        <div class="title">Telegram</div>
+        {% if c.telegram_chat_id %}
+        <div class="muted small">Connected {{ c.telegram_linked_at | when(today) }}.</div>
+        {% elif reach.tg_link %}
+        <div class="muted small">Not connected. Send them this link (or let them scan the code); when they press Start, they're connected.</div>
+        <p class="small"><a href="{{ reach.tg_link }}" target="_blank" rel="noopener">{{ reach.tg_link }}</a></p>
+        <img src="{{ reach.tg_qr }}" alt="QR code for the Telegram invite link" width="148" height="148">
+        {% else %}
+        <div class="muted small">Not connected. The Telegram bot can't be reached right now, so no invite link could be made.</div>
+        {% endif %}
+      </div>
+      {% if c.telegram_chat_id %}
+      <form method="post" action="/customers/{{ c.id }}/telegram/disconnect" class="end">{{ csrf_input(request) }}
+        <button class="quiet">Disconnect</button>
+      </form>
+      {% else %}<span class="badge skipped end">Not connected</span>{% endif %}
+    </li>
+    {% endif %}
+  </ul>
+</section>
+{% endif %}
+
 <details class="card section" {{ 'open' if error and not values }}>
   <summary>Contact and reminder settings</summary>
   <form method="post" action="/customers/{{ c.id }}/edit" class="form-grid">{{ csrf_input(request) }}
@@ -273,7 +325,8 @@
           {% if l.error %}<p class="muted small">{{ l.error }}</p>{% endif %}
         </details>
       </div>
-      <span class="badge {{ l.status }} end">{{ l.status | status_label }}</span>
+      <span class="end small muted">{{ l.channel | channel_label }}</span>
+      <span class="badge {{ l.status }}" data-status-for="{{ l.id }}">{{ l.status | status_label }}</span>
     </li>
     {% endfor %}
   </ul>

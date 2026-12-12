@@ -34,7 +34,7 @@ from app.models import (
     InboundMessage,
     Message,
 )
-from app.whatsapp.provider import MediaFile, WhatsAppProvider
+from app.whatsapp.provider import MediaFile, WhatsAppProvider, deliver
 from app.whatsapp.templates import CATALOGUE_PROMO_TEMPLATE, OFFER_TEMPLATE, render
 
 AUDIENCES = {"customers": "Customers", "leads": "Leads", "everyone": "Customers and leads"}
@@ -58,7 +58,7 @@ class Audience:
 
 
 def _why_left_out(c: Customer) -> str | None:
-    if not c.phone:
+    if not c.phone and not c.telegram_chat_id:
         return "no WhatsApp number"
     if not c.whatsapp_opt_in:
         return "said STOP to WhatsApp messages"
@@ -228,6 +228,6 @@ def send(db: Session, provider: WhatsAppProvider, msg: Message, now: datetime) -
     params = [msg.customer.display_name, config.BUSINESS_NAME, c.message_line or "Have a look at what's new."]
     msg.template_name = template
     msg.message_preview = render(template, params) + f"\n[Attached: {f.filename}]"
-    result = provider.send_template(msg.customer.phone, template, params,
-                                    media=MediaFile(data=f.data, mime=f.content_type, filename=f.filename))
+    result = deliver(provider, msg.customer, template, params,
+                     media=MediaFile(data=f.data, mime=f.content_type, filename=f.filename))
     return _record_result(db, msg, result, now)

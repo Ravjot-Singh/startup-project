@@ -14,7 +14,9 @@ from markupsafe import Markup
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app import bills, catalogue, clock, config, payments, settings, ui
+import segno
+
+from app import bills, catalogue, channels, clock, config, payments, settings, ui
 from app.dashboard import build_today, sending_status
 from app.db import get_db
 from app.importers.outstanding import ImportError_, import_customers, import_outstanding, normalize_phone
@@ -44,7 +46,7 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent.parent / "templates")
 templates.env.filters.update(
     inr=ui.inr, when=ui.when, days_text=ui.days_text, overdue_text=ui.overdue_text, tone=ui.tone, status_label=ui.status_label,
-    message_label=ui.message_label, when_phrase=ui.when_phrase,
+    message_label=ui.message_label, when_phrase=ui.when_phrase, channel_label=ui.channel_label,
 )
 templates.env.globals["config"] = config
 templates.env.globals["csrf_input"] = csrf_input
@@ -167,12 +169,54 @@ def _customer_page(request: Request, db: Session, c: Customer, error: str | None
     owing = sorted((i for i in invoices if i.status in OWING_STATUSES and i.balance > 0), key=lambda i: (i.due_date, i.id))
     unpaid = [i for i in owing if i.status in UNPAID_STATUSES]
     return render(request, "customer_detail.html", {
+        "reach": _reach(db, c),
         "c": c, "invoices": invoices, "owing": owing, "logs": logs, "upcoming": upcoming, "replies": replies, "receipts": receipts,
         "modes": list(payments.MODES.items()), "credit": payments.customer_credit(db, c.id),
         "due": sum((i.balance for i in unpaid), Decimal(0)),
         "overdue": sum((i.balance for i in unpaid if i.days_overdue(today) > 0), Decimal(0)),
         "error": error or request.query_params.get("error"), "values": values or {},
     }, status_code=status_code)
+
+
+def _reach(db: Session, c: Customer) -> dict:
+    """How this customer can be messaged: shown in the "How we reach them" card."""
+    enabled = config.enabled_channels()
+    out = {"enabled": enabled, "extra": any(ch in enabled for ch in ("waweb", "telegram")),
+           "choices": [ch for ch in channels.CHOICES if ch == "auto" or ch in enabled],
+           "can_message": bool((c.phone or c.telegram_chat_id) and c.whatsapp_opt_in)}
+    if "telegram" in enabled and not c.telegram_chat_id:
+        from app.channels.telegram import invite_link
+
+        link = invite_link(db, c)
+        out["tg_link"] = link
+        out["tg_qr"] = segno.make(link, error="m").svg_data_uri(scale=4, border=2) if link else None
+    if "waweb" in enabled:
+        out["waweb_allowed"] = bool(c.phone and c.phone in settings.waweb_allow_phones(db))
+        out["waweb_known_only"] = settings.get_bool(db, "waweb_known_only")
+    return out
+
+
+@router.post("/customers/{cid}/channel")
+def customer_channel(cid: int, request: Request, channel: str = Form("auto"), db: Session = Depends(get_db),
+                     user: str = Depends(require_login)):
+    c = db.get(Customer, cid) or _404()
+    if channel != "auto" and channel not in config.enabled_channels():
+        return redirect(f"/customers/{cid}?error=" + quote_plus("That channel is switched off"))
+    c.channel = channel
+    db.commit()
+    flash(request, f"{c.display_name}: messages go by {channels.label(channel).lower()}"
+                   + (" (the first channel that can reach them)." if channel == "auto" else ", or the next channel if that can't reach them."))
+    return redirect(f"/customers/{cid}#reach")
+
+
+@router.post("/customers/{cid}/telegram/disconnect")
+def customer_telegram_disconnect(cid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    c = db.get(Customer, cid) or _404()
+    c.telegram_chat_id = c.telegram_linked_at = None
+    c.telegram_link_code = None  # the old invite link stops working; a new one is made
+    db.commit()
+    flash(request, f"Telegram disconnected for {c.display_name}.")
+    return redirect(f"/customers/{cid}#reach")
 
 
 @router.get("/customers/{cid}", response_class=HTMLResponse)

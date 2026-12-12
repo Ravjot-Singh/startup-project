@@ -16,9 +16,6 @@ from app.whatsapp.provider import get_provider
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("reminders")
 
-LOCAL_TICK_MINUTES = 10
-
-
 def local_tick() -> None:
     with SessionLocal() as db:
         run_tick(db, get_provider(db))
@@ -36,12 +33,22 @@ async def lifespan(app: FastAPI):
         from apscheduler.schedulers.background import BackgroundScheduler
 
         scheduler = BackgroundScheduler()
-        scheduler.add_job(local_tick, "interval", minutes=LOCAL_TICK_MINUTES, id="tick")
+        scheduler.add_job(local_tick, "interval", seconds=config.LOCAL_TICK_SECONDS, id="tick", max_instances=1, coalesce=True)
         scheduler.start()
-        log.info("Local scheduler on: tick every %s minutes", LOCAL_TICK_MINUTES)
+        log.info("Local scheduler on: tick every %s seconds", config.LOCAL_TICK_SECONDS)
+    poller = None
+    if config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_MODE == "polling":
+        from app.channels.telegram import telegram_channel
+        from app.channels.telegram_inbound import TelegramPoller
+
+        poller = TelegramPoller(telegram_channel(), SessionLocal)
+        poller.start()
+        log.info("Telegram: fetching bot messages (polling)")
     try:
         yield
     finally:
+        if poller:
+            poller.stop()
         if scheduler:
             scheduler.shutdown(wait=False)
 
