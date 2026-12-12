@@ -32,6 +32,7 @@ from app.models import (
     KIND_REMINDER,
     KIND_REORDER,
     KIND_THANKS,
+    MSG_SENDING,
     OPENING,
     PAID,
     QUEUED,
@@ -379,6 +380,18 @@ def due_messages(db: Session, now: datetime, kinds=AUTO_KINDS) -> list[Message]:
     ).all())
 
 
+STALE_HANDOFF = timedelta(minutes=30)
+
+
+def give_up_on_stale_handoffs(db: Session, now: datetime) -> None:
+    """Messages handed to the unofficial WhatsApp sender that it never confirmed (e.g. it was restarted)."""
+    stale = db.scalars(select(Message).where(Message.status == MSG_SENDING, Message.sent_at < now - STALE_HANDOFF)).all()
+    for msg in stale:
+        msg.status, msg.error = FAILED, "No confirmation from the WhatsApp demo number: check the customer's chat before resending"
+    if stale:
+        db.commit()
+
+
 def in_send_window(db: Session, now: datetime) -> tuple[bool, int, int]:
     start, end = settings.get_int(db, "send_window_start"), settings.get_int(db, "send_window_end")
     return start <= now.hour < end, start, end
@@ -389,6 +402,7 @@ def send_due(db: Session, provider: WhatsAppProvider, now: datetime, summary: Ru
     Promotion messages go out at most `promo_batch_size` per call; the rest wait for the next tick."""
     from app import promotions
 
+    give_up_on_stale_handoffs(db, now)
     promo_budget = settings.get_int(db, "promo_batch_size")
     for msg in due_messages(db, now):
         if msg.kind == KIND_PROMO:

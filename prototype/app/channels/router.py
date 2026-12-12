@@ -78,7 +78,7 @@ def _render(template_name: str, params: list[str]) -> str:
     return render(template_name, params)
 
 
-def build_channels() -> dict[str, Channel]:
+def build_channels(db: Session | None = None) -> dict[str, Channel]:
     channels: dict[str, Channel] = {}
     if config.meta_enabled():
         from app.channels.meta import MetaChannel
@@ -89,7 +89,7 @@ def build_channels() -> dict[str, Channel]:
     if config.WAWEB_ENABLED:
         from app.channels.waweb import waweb_channel
 
-        channels["waweb"] = waweb_channel()
+        channels["waweb"] = waweb_channel(db)
     if config.TELEGRAM_BOT_TOKEN:
         from app.channels.telegram import telegram_channel
 
@@ -98,4 +98,4 @@ def build_channels() -> dict[str, Channel]:
 
 
 def build_router(db: Session | None = None) -> ChannelRouter:
-    return ChannelRouter(build_channels(), db)
+    return ChannelRouter(build_channels(db), db)

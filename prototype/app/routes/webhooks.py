@@ -23,7 +23,7 @@ from app.whatsapp.templates import MARKETING_STOP_WORDS, START_WORDS, STOP_WORDS
 router = APIRouter(prefix="/webhooks")
 log = logging.getLogger("reminders.webhook")
 
-STATUS_ORDER = {"queued": 0, "sent": 1, "delivered": 2, "read": 3}
+STATUS_ORDER = {"queued": 0, "sending": 0.5, "sent": 1, "delivered": 2, "read": 3}
 
 
 @router.get("/whatsapp", response_class=PlainTextResponse)
@@ -79,6 +79,54 @@ def signature_ok(body: bytes, header: str | None, secret: str) -> bool:
         return False
     expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, header.removeprefix("sha256="))
+
+
+def handle_waweb(db: Session, event: dict) -> None:
+    """Reports from the unofficial WhatsApp sender (prototype/waweb): receipts, replies, connection changes."""
+    from app import clock
+    from app.models import QUEUED
+    from app.reminders.engine import MAX_ATTEMPTS
+
+    kind = event.get("type")
+    if kind == "status":
+        msg = db.scalar(select(Message).where(Message.provider_msg_id == event.get("id")))
+        if msg is None:
+            return
+        new = event.get("status")
+        if new == "failed":
+            msg.error = event.get("error") or "WhatsApp demo number could not send it"
+            # not sent at all: try again on a later tick (the router may pick another channel), up to the limit
+            msg.status = FAILED if (msg.attempts or 0) >= MAX_ATTEMPTS else QUEUED
+        elif STATUS_ORDER.get(new, -1) > STATUS_ORDER.get(msg.status, -1):
+            msg.status = new
+            if new == "sent":
+                msg.sent_at = clock.now()
+    elif kind == "inbound":
+        phone, text = str(event.get("from") or "")[:20], (event.get("text") or "")[:4000]
+        if not phone or not text:
+            return
+        customer = db.scalar(select(Customer).where(Customer.phone == phone))
+        if customer is not None and customer.waweb_known_at is None:
+            customer.waweb_known_at = clock.now()  # they wrote first: the demo number may now write to them
+        apply_opt_out_words(customer, text)
+        db.add(InboundMessage(customer_id=customer.id if customer else None, phone=phone, text=text, channel="waweb"))
+    elif kind == "connection":
+        log.info("WhatsApp demo number: %s %s", event.get("state"), event.get("me") or "")
+    db.commit()
+
+
+@router.post("/waweb")
+async def waweb_receive(request: Request, db: Session = Depends(get_db)):
+    if not config.WAWEB_ENABLED:
+        raise HTTPException(status_code=404)
+    if not hmac.compare_digest(request.headers.get("X-Waweb-Secret", ""), config.WAWEB_SECRET):
+        raise HTTPException(status_code=401, detail="bad secret")
+    try:
+        event = json.loads(await request.body())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="invalid JSON") from None
+    handle_waweb(db, event)
+    return {"ok": True}
 
 
 @router.post("/telegram")

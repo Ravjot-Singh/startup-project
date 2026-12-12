@@ -4,3 +4,8 @@ __pycache__/
 .env
 .pytest_cache/
 .claude/settings.local.json
+# Unofficial WhatsApp sender: installed packages, and the demo number's login (never commit it)
+node_modules/
+prototype/waweb/auth/
+prototype/waweb/state/
+prototype/waweb/*.log

@@ -36,6 +36,12 @@ async def lifespan(app: FastAPI):
         scheduler.add_job(local_tick, "interval", seconds=config.LOCAL_TICK_SECONDS, id="tick", max_instances=1, coalesce=True)
         scheduler.start()
         log.info("Local scheduler on: tick every %s seconds", config.LOCAL_TICK_SECONDS)
+    sidecar = None
+    if config.WAWEB_ENABLED and config.WAWEB_AUTOSTART:
+        from app.channels.waweb_process import Sidecar
+
+        sidecar = Sidecar()
+        sidecar.start()
     poller = None
     if config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_MODE == "polling":
         from app.channels.telegram import telegram_channel
@@ -49,6 +55,8 @@ async def lifespan(app: FastAPI):
     finally:
         if poller:
             poller.stop()
+        if sidecar:
+            sidecar.stop()
         if scheduler:
             scheduler.shutdown(wait=False)
 

@@ -17,7 +17,7 @@ from datetime import datetime
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app import clock, settings
+from app import clock, config, settings
 from app.reminders.engine import run_reminders, send_pending
 from app.whatsapp.provider import WhatsAppProvider
 
@@ -53,6 +53,11 @@ def run_tick(db: Session, provider: WhatsAppProvider, now: datetime | None = Non
 
 def _run_tick(db: Session, provider: WhatsAppProvider, now: datetime) -> dict:
     result: dict = {"at": now.isoformat(timespec="minutes")}
+    if config.WAWEB_ENABLED:
+        # also keeps the free online host of the WhatsApp demo sender awake
+        from app.channels import waweb
+
+        result["waweb"] = waweb.status(timeout=8).get("state")
 
     if settings.get_bool(db, "sending_paused"):
         result["reminders"] = "paused"

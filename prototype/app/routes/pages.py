@@ -472,8 +472,92 @@ def settings_page(request: Request, db: Session = Depends(get_db), user: str = D
         "thanks_on": settings.get_bool(db, "send_thank_you"), "reorder_on": settings.get_bool(db, "send_reorder_invites"),
         "fallback_days": settings.get_int(db, "reorder_fallback_days"), "catalogue": followups.current_catalogue(db),
         "promo_cost": settings.get(db, "marketing_message_cost"), "promo_batch": settings.get_int(db, "promo_batch_size"),
-        "group_phones": ", ".join(n[2:] if len(n) == 12 and n.startswith("91") else n for n in sorted(settings.test_group_phones(db))),
+        "group_phones": _short_phones(settings.test_group_phones(db)),
+        "ch": _channels_view(db),
     })
+
+
+def _short_phones(numbers: set[str]) -> str:
+    return ", ".join(n[2:] if len(n) == 12 and n.startswith("91") else n for n in sorted(numbers))
+
+
+def _channels_view(db: Session) -> dict:
+    enabled = config.enabled_channels()
+    view = {"enabled": enabled, "extra": any(c in enabled for c in ("waweb", "telegram")),
+            "default": settings.get(db, "default_channel"),
+            "choices": [c for c in channels.CHOICES if c == "auto" or c in enabled]}
+    if "waweb" in enabled:
+        from app.channels import waweb
+
+        view["waweb"] = waweb.status(timeout=3)
+        view["waweb_sent_today"] = waweb.sent_today(db)
+        view["waweb_settings"] = {k: settings.get(db, k) for k in (
+            "waweb_daily_cap", "waweb_min_gap_seconds", "waweb_max_gap_seconds")}
+        view["waweb_known_only"] = settings.get_bool(db, "waweb_known_only")
+        view["waweb_allow"] = _short_phones(settings.waweb_allow_phones(db))
+    if "telegram" in enabled:
+        from app.channels.telegram import telegram_channel
+
+        view["telegram_bot"] = telegram_channel().username()
+        view["telegram_linked"] = db.scalar(select(func.count(Customer.id)).where(Customer.telegram_chat_id.is_not(None))) or 0
+    return view
+
+
+@router.get("/waweb/status")
+def waweb_status(db: Session = Depends(get_db), user: str = Depends(require_login)):
+    """For the Settings card: the demo number's state and QR code, refreshed every few seconds."""
+    if not config.WAWEB_ENABLED:
+        raise HTTPException(status_code=404)
+    from app.channels import waweb
+
+    st = waweb.status(timeout=3)
+    return {"state": st.get("state"), "me": st.get("me"), "qr": st.get("qr_data_url"),
+            "queued": st.get("queued", 0), "sent_today": waweb.sent_today(db),
+            "cap": settings.get_int(db, "waweb_daily_cap"), "error": st.get("error")}
+
+
+@router.post("/settings/channels")
+def save_default_channel(request: Request, channel: str = Form("auto"), db: Session = Depends(get_db),
+                         user: str = Depends(require_login)):
+    if channel != "auto" and channel not in config.enabled_channels():
+        flash(request, "That channel is switched off.", "error")
+        return redirect("/settings#channels")
+    settings.set_value(db, "default_channel", channel)
+    flash(request, f"Saved. Customers set to Automatic get messages by {channels.label(channel).lower()}"
+                   + (" (the first channel that can reach them)." if channel == "auto" else " first."))
+    return redirect("/settings#channels")
+
+
+@router.post("/settings/waweb")
+def save_waweb_safety(request: Request, daily_cap: int = Form(30), min_gap: int = Form(8), max_gap: int = Form(20),
+                      known_only: bool = Form(False), allow: str = Form(""),
+                      db: Session = Depends(get_db), user: str = Depends(require_login)):
+    numbers, bad = [], []
+    for part in re.split(r"[,;\n]", allow):
+        if part.strip():
+            (numbers.append(n) if (n := normalize_phone(part)) else bad.append(part.strip()))
+    if bad:
+        flash(request, f"Not a mobile number: {', '.join(bad[:5])}. Nothing was changed.", "error")
+        return redirect("/settings#channels")
+    min_gap = max(3, min(min_gap, 600))
+    settings.set_value(db, "waweb_daily_cap", max(1, min(daily_cap, 100)))
+    settings.set_value(db, "waweb_min_gap_seconds", min_gap)
+    settings.set_value(db, "waweb_max_gap_seconds", max(min_gap, min(max_gap, 900)))
+    settings.set_value(db, "waweb_known_only", known_only)
+    settings.set_value(db, "waweb_allow_phones", ",".join(dict.fromkeys(numbers)))
+    flash(request, "Saved the WhatsApp demo number's safety limits.")
+    return redirect("/settings#channels")
+
+
+@router.post("/settings/waweb/logout")
+def waweb_logout(request: Request, user: str = Depends(require_login)):
+    from app.channels import waweb
+
+    if waweb.logout():
+        flash(request, "Logged out of the WhatsApp demo number. Scan the new QR code to log in again.")
+    else:
+        flash(request, "Couldn't reach the WhatsApp demo sender.", "error")
+    return redirect("/settings#channels")
 
 
 GUIDE_PATH = config.PROJECT_DIR / "docs" / "owner-guide.md"

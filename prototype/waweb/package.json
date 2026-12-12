@@ -1,0 +1,21 @@
+{
+  "name": "waweb-sidecar",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Unofficial WhatsApp sender (Baileys) for testing and demos of the dashboard. Never use the business's real number.",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "baileys": "7.2.1",
+    "pg": "8.23.1",
+    "pino": "9.14.0",
+    "qrcode": "1.5.4"
+  }
+}

@@ -61,6 +61,73 @@
   </form>
 </section>
 
+{% if ch.extra %}
+<section class="card section" aria-labelledby="channels-h" id="channels">
+  <h2 id="channels-h">Channels</h2>
+  <p class="muted small">Besides WhatsApp Business (Meta), messages can go from a spare WhatsApp “demo number” or a Telegram bot,
+    to test and show the app before the business account is ready. Each customer's page says how they're reached.</p>
+  <form method="post" action="/settings/channels" class="form-grid">{{ csrf_input(request) }}
+    <div class="field">
+      <label for="default-channel">Customers on “Automatic” get messages by</label>
+      <select id="default-channel" name="channel">
+        {% for c in ch.choices %}<option value="{{ c }}" {{ 'selected' if c == ch.default }}>{{ c | channel_label }}{{ ' (first one that can reach them)' if c == 'auto' }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><button class="secondary">Save</button></div>
+  </form>
+  <p class="muted small">If that channel can't reach someone, the next one is tried: WhatsApp Business, then the demo number, then Telegram.</p>
+
+  {% if ch.waweb is defined %}
+  {% set w = ch.waweb %}
+  <div class="section" id="waweb-card" data-poll="/waweb/status">
+    <div class="card-head">
+      <h3>WhatsApp demo number</h3>
+      <span class="badge {{ 'ok' if w.state == 'open' else ('warn' if w.state in ('qr', 'connecting', 'starting') else 'failed') }}" data-waweb="badge">{{ {'open': 'Connected', 'qr': 'Scan to log in', 'connecting': 'Connecting', 'starting': 'Starting', 'logged_out': 'Logged out', 'replaced': 'Open elsewhere', 'offline': 'Not running'}.get(w.state, w.state) }}</span>
+    </div>
+    <p data-waweb="text">{% if w.state == 'open' %}Logged in as +{{ w.me }}.
+      {% elif w.state == 'qr' %}On the demo phone: WhatsApp → Settings → Linked devices → Link a device, then scan this code.
+      {% elif w.state == 'offline' %}The demo sender isn't running ({{ w.error }}). It starts with the app when Node.js is installed and <code>npm install</code> was run in prototype/waweb.
+      {% else %}Connecting to WhatsApp…{% endif %}</p>
+    <img data-waweb="qr" src="{{ w.qr_data_url or '' }}" alt="QR code to link the WhatsApp demo number" width="240" height="240" {{ 'hidden' if not w.qr_data_url }}>
+    <p class="muted small"><span data-waweb="sent">{{ ch.waweb_sent_today }}</span> of {{ ch.waweb_settings.waweb_daily_cap }} messages sent today.</p>
+    <p class="muted small"><strong>Use a spare number only.</strong> This way of sending isn't allowed by WhatsApp and the number can be banned.
+      To keep it safe it writes only to people who wrote to it first, one message at a time with pauses, and shows “typing…”.</p>
+    <details class="section">
+      <summary>Safety limits</summary>
+      <form method="post" action="/settings/waweb" class="form-grid">{{ csrf_input(request) }}
+        <div class="field"><label for="waweb-cap">Messages a day (at most)</label>
+          <input id="waweb-cap" name="daily_cap" type="number" min="1" max="100" value="{{ ch.waweb_settings.waweb_daily_cap }}"></div>
+        <div class="field"><label for="waweb-min">Pause between messages, from (seconds)</label>
+          <input id="waweb-min" name="min_gap" type="number" min="3" max="600" value="{{ ch.waweb_settings.waweb_min_gap_seconds }}"></div>
+        <div class="field"><label for="waweb-max">to (seconds)</label>
+          <input id="waweb-max" name="max_gap" type="number" min="3" max="900" value="{{ ch.waweb_settings.waweb_max_gap_seconds }}"></div>
+        <label class="check"><input type="checkbox" name="known_only" value="true" {{ 'checked' if ch.waweb_known_only }}> Only write to people who wrote first</label>
+        <div class="field"><label for="waweb-allow">Also allowed <span class="help">(numbers, comma separated)</span></label>
+          <input id="waweb-allow" name="allow" maxlength="500" inputmode="tel" value="{{ ch.waweb_allow }}" placeholder="your own test phones"></div>
+        <div class="field"><button class="secondary">Save</button></div>
+      </form>
+    </details>
+    {% if w.state == 'open' %}
+    <form method="post" action="/settings/waweb/logout" class="section">{{ csrf_input(request) }}
+      <button class="quiet">Log out of the demo number</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if 'telegram' in ch.enabled %}
+  <div class="section">
+    <div class="card-head">
+      <h3>Telegram</h3>
+      {% if ch.telegram_bot %}<span class="badge ok">@{{ ch.telegram_bot }}</span>{% else %}<span class="badge failed">Bot not reachable</span>{% endif %}
+    </div>
+    <p class="muted small">{{ ch.telegram_linked }} customer{{ 's' if ch.telegram_linked != 1 }} connected. Each customer's page has their invite link and QR code.</p>
+  </div>
+  {% endif %}
+</section>
+<script src="/static/waweb.js?v={{ asset_v }}" defer></script>
+{% endif %}
+
 <section class="card section" aria-labelledby="billsend">
   <div class="card-head">
     <h2 id="billsend">Bills on WhatsApp</h2>
