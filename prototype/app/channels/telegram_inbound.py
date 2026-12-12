@@ -90,6 +90,8 @@ class TelegramPoller:
         if self.offset is not None:
             params["offset"] = self.offset
         updates = self.channel.call("getUpdates", params, timeout=timeout + 15) or []
+        if updates:
+            log.info("Telegram: %d new update(s)", len(updates))
         for upd in updates:
             self.offset = upd["update_id"] + 1
             try:

@@ -22,6 +22,7 @@ from app.db import get_db
 from app.importers.outstanding import ImportError_, import_customers, import_outstanding, normalize_phone
 from app.models import (
     DISPUTED,
+    MSG_SENDING,
     OPENING,
     QUEUED,
     OWING_STATUSES,
@@ -189,7 +190,7 @@ def _reach(db: Session, c: Customer) -> dict:
 
         link = invite_link(db, c)
         out["tg_link"] = link
-        out["tg_qr"] = segno.make(link, error="m").svg_data_uri(scale=4, border=2) if link else None
+        out["tg_qr"] = segno.make(link, error="m").svg_data_uri(scale=5, border=4, dark="black", light="white") if link else None
     if "waweb" in enabled:
         out["waweb_allowed"] = bool(c.phone and c.phone in settings.waweb_allow_phones(db))
         out["waweb_known_only"] = settings.get_bool(db, "waweb_known_only")
@@ -331,6 +332,8 @@ def send_reminder_now(cid: int, request: Request, db: Session = Depends(get_db),
     msg = engine.send_now(db, get_provider(db), c)
     if msg.is_sent:
         flash(request, f"Reminder sent to {c.display_name} for ₹{ui.inr(msg.amount_due)}.")
+    elif msg.status == MSG_SENDING:
+        flash(request, f"Reminder to {c.display_name} for ₹{ui.inr(msg.amount_due)} is going out on WhatsApp (demo number) in a few seconds.")
     elif msg.status == QUEUED:
         flash(request, f"Couldn't send just now ({msg.error}). It will be tried again in a few minutes.", "warn")
     else:
@@ -405,6 +408,8 @@ def send_bill(iid: int, request: Request, db: Session = Depends(get_db), user: s
     msg = engine.send_bill_now(db, get_provider(db), inv)
     if msg.is_sent:
         flash(request, f"Bill {inv.invoice_no} sent to {inv.customer.display_name}.")
+    elif msg.status == MSG_SENDING:
+        flash(request, f"Bill {inv.invoice_no} is going out to {inv.customer.display_name} on WhatsApp (demo number) in a few seconds.")
     elif msg.status == QUEUED:
         flash(request, f"Couldn't send bill {inv.invoice_no} just now ({msg.error}). It will be tried again in a few minutes.", "warn")
     else:

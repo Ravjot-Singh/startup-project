@@ -37,6 +37,16 @@ def _engine():
     return create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 
 
+@pytest.fixture(autouse=True)
+def no_real_channels(monkeypatch):
+    """Keep the developer's .env (a real Telegram bot token, a logged-in demo WhatsApp number, Meta keys)
+    out of the tests: no test may send a real message. Tests that need a channel turn it on themselves."""
+    monkeypatch.setattr(config, "WHATSAPP_PROVIDER", "dryrun")
+    monkeypatch.setattr(config, "WAWEB_ENABLED", False)
+    monkeypatch.setattr(config, "WAWEB_URL", "http://127.0.0.1:8100")
+    monkeypatch.setattr(config, "TELEGRAM_BOT_TOKEN", "")
+
+
 @pytest.fixture
 def db():
     engine = _engine()

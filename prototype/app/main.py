@@ -15,6 +15,9 @@ from app.whatsapp.provider import get_provider
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("reminders")
+# httpx logs every request URL at INFO, and Telegram's URLs contain the bot token: keep those out of the logs
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 def local_tick() -> None:
     with SessionLocal() as db:
