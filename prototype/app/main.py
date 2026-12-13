@@ -1,4 +1,5 @@
 import logging
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -22,6 +23,16 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 def local_tick() -> None:
     with SessionLocal() as db:
         run_tick(db, get_provider(db))
+
+
+def _register_telegram_webhook() -> None:
+    from app.channels.telegram import TelegramError
+    from app.telegram_setup import register_webhook
+
+    try:
+        log.info("Telegram: messages come to %s", register_webhook())
+    except TelegramError as e:
+        log.warning("Telegram webhook not set: %s", e)
 
 
 @asynccontextmanager
@@ -53,6 +64,9 @@ async def lifespan(app: FastAPI):
         poller = TelegramPoller(telegram_channel(), SessionLocal)
         poller.start()
         log.info("Telegram: fetching bot messages (polling)")
+    elif config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_MODE == "webhook":
+        # Online: (re)register the webhook on every start, so no one has to run app.telegram_setup by hand
+        threading.Thread(target=_register_telegram_webhook, name="telegram-webhook", daemon=True).start()
     try:
         yield
     finally:

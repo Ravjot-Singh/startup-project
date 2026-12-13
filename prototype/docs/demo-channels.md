@@ -16,36 +16,32 @@ Bills, catalogues and offer photos go on every channel, with the same text as th
 
 ## Set up on your computer
 
-1. Install [Node.js](https://nodejs.org) 20 or newer (only needed for the demo number), then once:
+The WhatsApp demo number runs **only on your own computer**, never on the online server: a login from a
+server's address is much more likely to get the number banned. Telegram works both here and online.
 
-   ```powershell
-   cd prototype/waweb; npm install
-   ```
-
+1. Install [Python](https://python.org/downloads) 3.11+ and, for the demo number only,
+   [Node.js](https://nodejs.org) 20+.
 2. Make the Telegram bot: in Telegram, message **@BotFather**, send `/newbot`, pick a name and a username
    ending in `bot`. Copy the token it gives you.
-3. In `prototype/.env` set:
+3. In `prototype/.env` (the first run makes it from `.env.example`) set:
 
    ```
    WAWEB_ENABLED=true
    TELEGRAM_BOT_TOKEN=<the token from BotFather>
-   LOCAL_TICK_SECONDS=60
    ```
 
-4. Start the app as usual. It starts the WhatsApp demo sender and fetches Telegram messages by itself.
-   `python -m app.check` shows whether both are working.
-
-   **If `DATABASE_URL` in `.env` is the live Neon database**, the app on your computer works on the live
-   data and does not send automatically (no built-in timer). For a demo, use a separate local database
-   instead, without changing `.env`: in the Claude desktop app start the **demo-local** preview
-   (`.claude/launch.json`; port 8010, its own `prototype/demo.db`, timer every minute, demo sender on).
-   Fill it with sample customers once:
+4. Start it from the `prototype` folder:
 
    ```powershell
-   $env:DATABASE_URL="sqlite:///D:/jpal/startup-project/prototype/demo.db"; prototype/.venv/Scripts/python -m app.seed --demo
+   python run_local.py
    ```
 
-   Then put your own test phone numbers on the sample customers (their page → *Contact and reminder settings*).
+   The first run installs everything (Python packages and the demo sender's Node packages), fills a local
+   database, `prototype/demo.db`, with sample customers, and opens the browser. It **never uses the
+   `DATABASE_URL` in `.env`**, so the live data is safe. The scheduler checks every minute, so a reminder set
+   for a time goes out within a minute. `python run_local.py --fresh` starts over with new sample data.
+
+   Put your own test phone numbers on the sample customers (their page → *Contact and reminder settings*).
 5. **Log in the demo number:** Settings → *Channels* → *WhatsApp demo number* shows a QR code. On the spare
    phone: WhatsApp → Settings → **Linked devices** → **Link a device**, and scan it. The card turns
    *Connected*. The login is kept in `prototype/waweb/auth/` (never commit or share that folder).
@@ -82,7 +78,7 @@ it). Replies on the WhatsApp Business (Meta) number still appear under *Needs yo
 
 ## A 5-minute demo
 
-1. In `.env`: `LOCAL_TICK_SECONDS=60`. Open Today in one window and the demo phone / Telegram next to it.
+1. Start with `python run_local.py`. Open Today in one window and the demo phone / Telegram next to it.
    The **Live** dot in the corner means the page updates by itself.
 2. **Send now.** On a customer who owes money, press *Send reminder now*: the message arrives within a few
    seconds, and the page shows *Sending → Sent → Delivered → Read* as it happens.
@@ -94,9 +90,20 @@ it). Replies on the WhatsApp Business (Meta) number still appear under *Needs yo
 6. **STOP.** Reply **STOP** to the bot: it confirms, and the customer's page shows reminders switched
    off. **START** turns them back on.
 
-## Online (Render)
+## Online (Render, free)
 
-`render.yaml` also creates a second free service, **whatsapp-demo-sender**. Fill in its `APP_URL` (the
-app's https address) and `WAWEB_AUTH_DB_URL` (the Neon string, so the login survives restarts). On the app,
-set `WAWEB_ENABLED=true`, `WAWEB_URL` (the sender's https address), `APP_URL`, and `TELEGRAM_BOT_TOKEN`, then
-in the app's Shell run `python -m app.telegram_setup` once. Set cron-job.org to every minute for demos.
+Online there is one free Render service (`render.yaml`) with **Telegram** (and later WhatsApp Business).
+The WhatsApp demo number is not hosted: the app refuses to start online with `WAWEB_ENABLED=true`.
+
+For Telegram online, set `TELEGRAM_BOT_TOKEN` and `APP_URL` (the app's https address, e.g.
+`https://payment-reminders.onrender.com`) in the service's Environment tab. The app registers the bot's
+webhook by itself every time it starts; no Shell needed. A sleeping free service is woken by Telegram's
+call, so a /start may take up to a minute to be answered.
+
+**One bot, one place.** A bot delivers its messages either to the online app (webhook) or to the app on your
+computer (`run_local.py` switches it to fetching them itself). Running both with the same bot takes the bot
+away from the online app until that restarts. Easiest: make a second bot with @BotFather for your computer.
+
+**Free limits.** Neon's free database has about 400 hours a month and sleeps after 5 minutes unused. Keep
+cron-job.org at every 10 minutes during sending hours (see [deploy.md](deploy.md)); for a live demo you can
+switch it to every minute for the demo's duration and then back.

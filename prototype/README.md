@@ -6,32 +6,40 @@ from their billing software and sends automatic WhatsApp payment reminders to cu
 All the code lives in this `prototype/` folder; run the commands below from here.
 The idea behind the project is in [../idea.md](../idea.md).
 
-## Run locally
+## Run it on your computer
+
+Needs Python 3.11+ (and Node.js 20+ only for the WhatsApp demo number). From this folder:
 
 ```
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-copy .env.example .env          # then edit .env (every setting is explained there)
-python -m app.seed --demo       # optional: sample customers & invoices
-uvicorn app.main:app --reload
+python run_local.py
 ```
 
-Open http://localhost:8000 and log in with `ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env`.
+The first run makes `.venv`, installs the packages, makes `.env` from `.env.example`, fills a local
+database (`demo.db`) with sample customers and bills, and opens http://127.0.0.1:8000. Log in with
+`ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env` (`admin` / `change-me` until you change them).
+
+- It always uses `demo.db`, **never the `DATABASE_URL` in `.env`**, so it can't touch the live data.
+- The scheduler checks every minute while it runs. `python run_local.py --fresh` starts over with new
+  sample data; `--port 8001` uses another port. Stop it with Ctrl+C.
+- To send for real while testing, put a Telegram bot token and/or `WAWEB_ENABLED=true` in `.env`
+  ([docs/demo-channels.md](docs/demo-channels.md)). With neither, it runs in test mode: messages are only shown.
+
+For development with auto-reload, the usual `uvicorn app.main:app --reload` (inside `.venv`) also works;
+it uses `DATABASE_URL` from `.env` (empty = `reminders.db`).
 
 Run the tests with `pytest` (in-memory SQLite). To run them against Postgres, set `TEST_DATABASE_URL`
 to an empty throw-away database. CI (`.github/workflows/ci.yml`) runs both on every push.
 
-The accessibility test (`tests/test_a11y.py`) checks every page with axe-core in headless Chromium, at phone and
-desktop size, in light and dark mode. It needs the dev tools and is skipped without them:
-`pip install -r requirements-dev.txt` then `python -m playwright install chromium`.
+The tests need the dev tools: `pip install -r requirements-dev.txt`. The WhatsApp demo sender has its own:
+`cd waweb; npm test`.
 
 The database schema is managed by Alembic (`migrations/`) and is upgraded automatically on start. After
 changing `app/models.py`, create a migration with `alembic revision --autogenerate -m "what changed"`.
 
 **Guides**
 - [docs/owner-guide.md](docs/owner-guide.md): how the owner uses the app day to day (also inside the app: Settings → *How to use the app*).
-- [docs/deploy.md](docs/deploy.md): putting it online on free tiers (Render + Neon + cron-job.org) with a nightly encrypted backup.
+- [docs/deploy.md](docs/deploy.md): putting it online for free (one Render service + Neon + cron-job.org) with a nightly encrypted backup.
+- [docs/demo-channels.md](docs/demo-channels.md): the Telegram bot and the WhatsApp demo number (your computer only), for testing and demos.
 - [docs/go-live.md](docs/go-live.md): connecting WhatsApp, going live step by step (test mode → test group → everyone), and the smoke checklist.
 - [docs/whatsapp-templates.md](docs/whatsapp-templates.md): the message templates to submit to Meta.
 

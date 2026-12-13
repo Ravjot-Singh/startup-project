@@ -136,8 +136,13 @@ def production_problems() -> list[str]:
             problems.append("META_APP_SECRET is required to verify WhatsApp webhooks")
         if META_WA_VERIFY_TOKEN in _WEAK:
             problems.append("META_WA_VERIFY_TOKEN must be changed from the default")
-    if WAWEB_ENABLED and len(os.getenv("WAWEB_SECRET", "").strip()) < 24:
-        problems.append("WAWEB_SECRET must be a random string of 24+ characters, the same on the app and the WhatsApp service")
-    if TELEGRAM_BOT_TOKEN and TELEGRAM_MODE == "webhook" and len(os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()) < 24:
-        problems.append("TELEGRAM_WEBHOOK_SECRET must be a random string of 24+ characters (letters, digits, _ and -)")
+    if WAWEB_ENABLED:
+        problems.append("WAWEB_ENABLED must be false online: the WhatsApp demo number runs only on your own computer "
+                        "(a login from a server's address is far more likely to get the number banned)")
+    if TELEGRAM_BOT_TOKEN and TELEGRAM_MODE == "webhook":
+        if len(os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()) < 24:
+            problems.append("TELEGRAM_WEBHOOK_SECRET must be a random string of 24+ characters (letters, digits, _ and -)")
+        if not APP_URL.startswith("https://"):
+            problems.append("APP_URL must be the app's public https address, e.g. https://payment-reminders.onrender.com "
+                            "(Telegram sends the bot's messages there)")
     return problems

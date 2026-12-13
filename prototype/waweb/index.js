@@ -35,8 +35,8 @@ const sessionSecret = env('SESSION_SECRET', 'dev-secret-change-me')
 const SECRET = env('WAWEB_SECRET') || createHash('sha256').update(`waweb:${sessionSecret}`).digest('hex').slice(0, 40)
 const APP_URL = env('APP_URL', 'http://127.0.0.1:8000').replace(/\/$/, '')
 const ownUrl = new URL(env('WAWEB_URL', 'http://127.0.0.1:8100'))
-const PORT = Number(env('PORT') || ownUrl.port || 8100)
-const HOST = env('PORT') ? '0.0.0.0' : '127.0.0.1' // online hosts give a PORT and need every interface
+const PORT = Number(ownUrl.port || 8100)
+const HOST = '127.0.0.1' // this computer only: the demo sender is never put online
 const HARD_CAP = Number(env('WAWEB_HARD_DAILY_CAP', '100'))
 const TIME_ZONE = env('TIMEZONE', 'Asia/Kolkata')
 const MAX_BODY = 30 * 1024 * 1024
@@ -86,7 +86,7 @@ async function flush() {
 
 // ---------- WhatsApp + the sending queue ----------
 
-const store = await openStore({ authDbUrl: env('WAWEB_AUTH_DB_URL'), folder: HERE })
+const store = await openStore({ folder: HERE })
 logger.info({ where: store.where }, 'login is kept in')
 const wa = new WhatsApp({ store, logger, notify })
 const queue = new SendQueue({

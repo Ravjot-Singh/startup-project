@@ -1,4 +1,6 @@
-# Render Blueprint (set the Blueprint path to prototype/render.yaml): free web service. The database is Neon (free Postgres), not Render's.
+# Render Blueprint (set the Blueprint path to prototype/render.yaml): ONE free web service, so it fits Render's
+# 750 free hours a month. The database is Neon (free Postgres), not Render's.
+# The WhatsApp demo number (prototype/waweb) is not hosted: it runs only on your own computer (docs/demo-channels.md).
 # Setup steps: docs/deploy.md (online in test mode) and docs/go-live.md (connecting WhatsApp).
 # Every setting is explained in .env.example.
 services:
@@ -40,47 +42,12 @@ services:
       # Added later in the Environment tab, once WhatsApp is connected (docs/go-live.md):
       # META_WA_TOKEN, META_WA_PHONE_NUMBER_ID, META_APP_SECRET, META_WA_VERIFY_TOKEN, META_WA_TEMPLATE_LANG
 
-      # ---- Demo channels (docs/demo-channels.md). Leave empty/false to keep them off. ----
+      # ---- Telegram demo channel (docs/demo-channels.md). Leave the token empty to keep it off. ----
       - key: APP_URL
         sync: false # this service's own https address, e.g. https://payment-reminders.onrender.com
       - key: TELEGRAM_BOT_TOKEN
-        sync: false # from @BotFather; then run once in the Shell tab: python -m app.telegram_setup
+        sync: false # from @BotFather; then register the webhook once: python -m app.telegram_setup
       - key: TELEGRAM_MODE
         value: webhook
       - key: TELEGRAM_WEBHOOK_SECRET
         generateValue: true
-      - key: WAWEB_ENABLED
-        sync: false # true to use the WhatsApp demo sender below
-      - key: WAWEB_URL
-        sync: false # the demo sender's https address, e.g. https://whatsapp-demo-sender.onrender.com
-      - key: WAWEB_AUTOSTART
-        value: "false" # it runs as its own service here
-      - key: WAWEB_SECRET
-        generateValue: true
-
-  # Unofficial WhatsApp sender for demos (prototype/waweb). SPARE NUMBER ONLY: it can be banned.
-  # Its login is kept in the Neon database (table waweb_auth), because this free host wipes its disk.
-  # The app's tick calls it every minute, which also keeps this free service awake.
-  - type: web
-    name: whatsapp-demo-sender
-    runtime: node
-    rootDir: prototype/waweb
-    plan: free
-    region: singapore
-    buildCommand: npm ci
-    startCommand: node index.js
-    healthCheckPath: /health
-    envVars:
-      - key: NODE_VERSION
-        value: "22"
-      - key: TIMEZONE
-        value: Asia/Kolkata
-      - key: APP_URL
-        sync: false # the app's https address (receipts and replies go there)
-      - key: WAWEB_AUTH_DB_URL
-        sync: false # the same Neon connection string as the app's DATABASE_URL
-      - key: WAWEB_SECRET
-        fromService:
-          type: web
-          name: payment-reminders
-          envVarKey: WAWEB_SECRET

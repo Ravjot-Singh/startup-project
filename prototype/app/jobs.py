@@ -54,7 +54,7 @@ def run_tick(db: Session, provider: WhatsAppProvider, now: datetime | None = Non
 def _run_tick(db: Session, provider: WhatsAppProvider, now: datetime) -> dict:
     result: dict = {"at": now.isoformat(timespec="minutes")}
     if config.WAWEB_ENABLED:
-        # also keeps the free online host of the WhatsApp demo sender awake
+        # shows on the tick's answer whether the WhatsApp demo sender (on this computer) is logged in
         from app.channels import waweb
 
         result["waweb"] = waweb.status(timeout=8).get("state")

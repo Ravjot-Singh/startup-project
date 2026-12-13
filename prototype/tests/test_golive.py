@@ -35,7 +35,7 @@ def test_env_example_lists_every_setting_the_app_reads():
                  "BUSINESS_UPI_ID", "TICK_TOKEN", "LOCAL_SCHEDULER", "WHATSAPP_PROVIDER", "META_WA_TOKEN",
                  "META_WA_PHONE_NUMBER_ID", "META_WA_TEMPLATE_LANG", "META_WA_VERIFY_TOKEN", "META_APP_SECRET",
                  "LOCAL_TICK_SECONDS", "WAWEB_ENABLED", "WAWEB_URL", "APP_URL", "WAWEB_AUTOSTART", "WAWEB_SECRET",
-                 "WAWEB_AUTH_DB_URL", "TELEGRAM_BOT_TOKEN", "TELEGRAM_MODE", "TELEGRAM_WEBHOOK_SECRET"]:
+                 "TELEGRAM_BOT_TOKEN", "TELEGRAM_MODE", "TELEGRAM_WEBHOOK_SECRET"]:
         assert name in names, name
 
 

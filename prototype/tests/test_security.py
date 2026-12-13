@@ -92,6 +92,7 @@ def test_production_config_ok_when_strong(monkeypatch):
     ("DATABASE_URL", "sqlite:///./reminders.db", "Postgres"),
     ("META_APP_SECRET", "", "META_APP_SECRET"),
     ("META_WA_VERIFY_TOKEN", "change-me", "META_WA_VERIFY_TOKEN"),
+    ("WAWEB_ENABLED", True, "your own computer"),  # the WhatsApp demo number is never run online
 ])
 def test_production_config_flags_weak_values(monkeypatch, name, value, fragment):
     _strong(monkeypatch)
@@ -128,3 +129,14 @@ def test_clock_is_india_time_regardless_of_server(monkeypatch):
     monkeypatch.setattr(clock, "datetime", FakeDatetime)
     assert clock.now() == datetime(2026, 11, 11, 1, 30)
     assert str(clock.today()) == "2026-11-11"
+
+
+def test_online_telegram_needs_the_apps_https_address(monkeypatch):
+    _strong(monkeypatch)
+    monkeypatch.setattr(config, "TELEGRAM_BOT_TOKEN", "123:abc")
+    monkeypatch.setattr(config, "TELEGRAM_MODE", "webhook")
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "w" * 30)
+    monkeypatch.setattr(config, "APP_URL", "http://127.0.0.1:8000")
+    assert any("APP_URL" in p for p in config.production_problems())
+    monkeypatch.setattr(config, "APP_URL", "https://payment-reminders.onrender.com")
+    assert config.production_problems() == []

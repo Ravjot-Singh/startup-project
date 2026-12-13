@@ -39,9 +39,6 @@ jobs:
           cache: pip
           cache-dependency-path: prototype/requirements*.txt
       - run: pip install -r requirements-dev.txt
-      # headless Chromium for the accessibility test (tests/test_a11y.py); only needed once
-      - if: matrix.db == 'sqlite'
-        run: python -m playwright install --with-deps chromium
       - run: python -m pytest -q
 
   waweb:
