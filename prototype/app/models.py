@@ -29,6 +29,7 @@ OWING_STATUSES = (OPEN, PARTIAL, DISPUTED)  # bills that still count as money ow
 # Receipt sources
 MANUAL = "manual"    # typed into the app by the owner
 IMPORT = "import"    # Busy showed more paid than the app knew about
+MANUAL_BILL = "manual"  # Invoice.source_ref of a bill typed into the app (not from Busy)
 OPENING = "opening"  # paid amount already in Busy when the app first saw the bill (not new money)
 
 

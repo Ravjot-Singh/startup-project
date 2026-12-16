@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}New customer{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+{{ ui.back("/customers", "Customers") }}
+<div class="page-head"><div><h1>New customer</h1>
+  <p class="muted">For someone not in Busy yet. If a Busy upload later has the same name, it is matched to them.</p></div></div>
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+
+<section class="card" aria-label="New customer">
+  <form method="post" action="/customers/new" class="stack">{{ csrf_input(request) }}
+    <div class="form-grid">
+      <div class="field">
+        <label for="name">Name <span class="help">(as in your books)</span></label>
+        <input id="name" name="name" maxlength="200" required autofocus value="{{ values.get('name', '') }}">
+      </div>
+      <div class="field">
+        <label for="shop_name">Shop name <span class="help">(optional)</span></label>
+        <input id="shop_name" name="shop_name" maxlength="200" value="{{ values.get('shop_name', '') }}">
+      </div>
+      <div class="field">
+        <label for="phone">WhatsApp number</label>
+        <input id="phone" name="phone" inputmode="tel" placeholder="98765 43210" value="{{ values.get('phone', '') }}">
+      </div>
+      <div class="field">
+        <label for="credit_days">Credit days</label>
+        <input id="credit_days" name="credit_days" type="number" min="0" max="365" value="{{ values.get('credit_days', '15') }}">
+      </div>
+      <div class="field">
+        <label for="area">Area <span class="help">(optional)</span></label>
+        <input id="area" name="area" maxlength="100" value="{{ values.get('area', '') }}">
+      </div>
+      <div class="field">
+        <label for="salesman">Salesman <span class="help">(optional)</span></label>
+        <input id="salesman" name="salesman" maxlength="100" value="{{ values.get('salesman', '') }}">
+      </div>
+    </div>
+    <p class="muted small">Offers and catalogues need their agreement: tick that later on their <em>Contact details</em> page.</p>
+    <div><button>{{ ui.icon('check') }} Add customer</button></div>
+  </form>
+</section>
+{% endblock %}

@@ -25,7 +25,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.models import IMPORT, UNPAID_STATUSES, Customer, ImportBatch, Invoice, Receipt, fiscal_year_of
+from app.models import IMPORT, MANUAL_BILL, UNPAID_STATUSES, Customer, ImportBatch, Invoice, Receipt, fiscal_year_of
 from app.payments import apply_busy_paid, outstanding, record_fully_paid
 from app.reminders.engine import queue_new_bills
 
@@ -417,7 +417,7 @@ def import_outstanding(
     if full_outstanding_report and batch.rows_ok > 0:
         stale = [
             inv for inv in db.scalars(select(Invoice).where(Invoice.status.in_(UNPAID_STATUSES))).all()
-            if (inv.invoice_no, inv.fiscal_year) not in seen
+            if (inv.invoice_no, inv.fiscal_year) not in seen and inv.source_ref != MANUAL_BILL  # typed in, never in Busy
         ]
         for inv in stale:  # gone from Busy's outstanding list = paid in full
             apply_busy_paid(db, inv, Decimal(inv.amount), batch, today, first_seen=False)

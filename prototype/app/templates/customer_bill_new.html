@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Add a bill · {{ c.display_name }}{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+{{ ui.back("/customers/" ~ c.id ~ "/bills", "Bills") }}
+<div class="page-head"><div><h1>Add a bill</h1>
+  <p class="muted">For {{ c.display_name }}. Reminders include it from now on, like a bill from Busy.</p></div></div>
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+
+<section class="card" aria-label="Add a bill">
+  <form method="post" action="/customers/{{ c.id }}/bills/new" enctype="multipart/form-data" class="stack">{{ csrf_input(request) }}
+    <div class="form-grid">
+      <div class="field">
+        <label for="invoice_no">Bill number</label>
+        <input id="invoice_no" name="invoice_no" maxlength="50" required autofocus autocomplete="off" value="{{ values.get('invoice_no', '') }}">
+      </div>
+      <div class="field">
+        <label for="amount">Amount (₹)</label>
+        <input id="amount" name="amount" inputmode="decimal" required autocomplete="off" value="{{ values.get('amount', '') }}">
+      </div>
+      <div class="field">
+        <label for="invoice_date">Bill date</label>
+        <input id="invoice_date" name="invoice_date" type="date" required value="{{ values.get('invoice_date', '') }}">
+      </div>
+      <div class="field">
+        <label for="due_date">Pay by <span class="help">({{ c.credit_days }} credit days)</span></label>
+        <input id="due_date" name="due_date" type="date" required value="{{ values.get('due_date', '') }}">
+      </div>
+    </div>
+    <div class="field">
+      <label for="pdf">Bill PDF <span class="help">(optional; without it a bill summary with a UPI QR is sent)</span></label>
+      <input id="pdf" name="pdf" type="file" accept="application/pdf,.pdf">
+    </div>
+    {% if reach.can_message %}
+    <label class="check"><input type="checkbox" name="send_now" value="true" {{ 'checked' if values.get('send_now') }}> Send it to {{ c.display_name }} now</label>
+    {% endif %}
+    <div><button>{{ ui.icon('check') }} Add bill</button></div>
+  </form>
+</section>
+{% endblock %}

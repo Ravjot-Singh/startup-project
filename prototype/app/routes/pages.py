@@ -193,7 +193,7 @@ def customer_telegram_disconnect(cid: int, request: Request, db: Session = Depen
     return redirect(f"/customers/{cid}/sending#mode")
 
 
-@router.get("/customers/{cid}", response_class=HTMLResponse)
+@router.get("/customers/{cid:int}", response_class=HTMLResponse)
 def customer_detail(cid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
     return _customer_page(request, db, db.get(Customer, cid) or _404())
 

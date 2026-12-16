@@ -7,19 +7,21 @@
 /customers/{id}/sending    mode of sending, time of day, reminder days (Settings is the default)
 /customers/{id}/telegram   the Telegram invite (made only here, when asked for)
 /customers/{id}/details    contact and consent
+/customers/new             add a customer by hand
+/customers/{id}/bills/new  add a bill by hand
 /messages/{id}             one message in full; changeable while it waits
 """
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 import segno
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app import business, channels, clock, config, payments, settings, ui
+from app import business, channels, clock, config, entry, payments, settings, ui
 from app.db import get_db
 from app.models import (
     OPENING,
@@ -44,7 +46,8 @@ router = APIRouter(dependencies=[Depends(csrf_protect)])
 
 PAGES = ("hub", "messages", "bills", "payments", "sending", "details")
 TEMPLATES = {"hub": "customer_detail.html", "messages": "customer_messages.html", "bills": "customer_bills.html",
-             "payments": "customer_payments.html", "sending": "customer_sending.html", "details": "customer_details.html"}
+             "payments": "customer_payments.html", "sending": "customer_sending.html", "details": "customer_details.html",
+             "bill_new": "customer_bill_new.html"}
 
 
 # ---------- what every customer page needs ----------
@@ -101,6 +104,10 @@ def customer_page(request: Request, db: Session, c: Customer, page: str = "hub",
         ctx |= _messages(db, c, now, None if page == "messages" else 3)
         ctx["replies"] = db.scalars(select(InboundMessage).where(InboundMessage.customer_id == c.id)
                                     .order_by(InboundMessage.id.desc()).limit(20)).all()
+    if page == "bills":
+        ctx["removable"] = {i.id for i in ctx["invoices"] if entry.can_remove(db, i)}
+    if page in ("bills", "payments"):
+        ctx["modes"] = list(payments.MODES.items())
     if page in ("hub", "payments"):
         ctx["receipts"] = db.scalars(
             select(Receipt).options(selectinload(Receipt.payments).joinedload(Payment.invoice))
@@ -286,6 +293,85 @@ def customer_plan_next(cid: int, request: Request, db: Session = Depends(get_db)
 
 
 # last: /customers/{id}/<section> must not catch the routes above
+# ---------- customers and bills typed in by hand ----------
+
+@router.get("/customers/new", response_class=HTMLResponse)
+def customer_new_page(request: Request, user: str = Depends(require_login)):
+    return render(request, "customer_new.html", {"values": {"credit_days": "15"}})
+
+
+@router.post("/customers/new", response_class=HTMLResponse)
+def customer_new(request: Request, name: str = Form(""), shop_name: str = Form(""), phone: str = Form(""),
+                 area: str = Form(""), salesman: str = Form(""), credit_days: str = Form("15"),
+                 db: Session = Depends(get_db), user: str = Depends(require_login)):
+    values = {"name": name, "shop_name": shop_name, "phone": phone, "area": area, "salesman": salesman, "credit_days": credit_days}
+    try:
+        days = int(credit_days or 15)
+    except ValueError:
+        days = -1
+    try:
+        c = entry.new_customer(db, name, shop_name, phone, area, salesman, days)
+    except entry.EntryError as e:
+        return render(request, "customer_new.html", {"values": values, "error": str(e)}, status_code=400)
+    flash(request, f"Added {c.display_name}. Add their first bill below, or upload a Busy report.")
+    return redirect(f"/customers/{c.id}/bills/new")
+
+
+@router.get("/customers/{cid:int}/bills/new", response_class=HTMLResponse)
+def bill_new_page(cid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    c = _customer(db, cid)
+    today = clock.today()
+    return customer_page(request, db, c, "bill_new", values={
+        "invoice_date": today.isoformat(), "due_date": (today + timedelta(days=c.credit_days or 0)).isoformat()})
+
+
+def _date(text: str) -> date | None:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+@router.post("/customers/{cid:int}/bills/new", response_class=HTMLResponse)
+async def bill_new(cid: int, request: Request, invoice_no: str = Form(""), invoice_date: str = Form(""),
+                   due_date: str = Form(""), amount: str = Form(""), send_now: bool = Form(False),
+                   pdf: UploadFile | None = File(None), db: Session = Depends(get_db), user: str = Depends(require_login)):
+    c = _customer(db, cid)
+    values = {"invoice_no": invoice_no, "invoice_date": invoice_date, "due_date": due_date, "amount": amount,
+              "send_now": send_now}
+    on, due = _date(invoice_date), _date(due_date)
+    try:
+        if on is None or due is None:
+            raise entry.EntryError("Enter the bill date and the due date.")
+        upload = None
+        if pdf is not None and pdf.filename:
+            upload = (pdf.filename, await pdf.read())
+        inv = entry.add_bill(db, c, invoice_no, on, due, payments.parse_money(amount), upload)
+    except entry.EntryError as e:
+        return customer_page(request, db, c, "bill_new", error=str(e), values=values, status_code=400)
+    if send_now:
+        msg = engine.send_bill_now(db, get_provider(db), inv)
+        sent = msg.is_sent or msg.status == "sending"
+        flash(request, f"Bill {inv.invoice_no} added and {'sent' if sent else 'saved, but not sent: ' + (msg.error or 'try again')}.",
+              "ok" if sent else "warn")
+    else:
+        flash(request, f"Bill {inv.invoice_no} added. Reminders now include it.")
+    return redirect(f"/customers/{cid}/bills")
+
+
+@router.post("/invoices/{iid:int}/remove")
+def bill_remove(iid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    inv = db.get(Invoice, iid) or _404()
+    cid, no = inv.customer_id, inv.invoice_no
+    try:
+        entry.remove_bill(db, inv)
+    except entry.EntryError as e:
+        flash(request, str(e), "error")
+    else:
+        flash(request, f"Bill {no} removed.")
+    return redirect(f"/customers/{cid}/bills")
+
+
 @router.get("/customers/{cid:int}/{page}", response_class=HTMLResponse)
 def customer_section(cid: int, page: str, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
     if page not in PAGES or page == "hub":

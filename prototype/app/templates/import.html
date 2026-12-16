@@ -4,6 +4,7 @@
 {% import "_ui.html" as ui %}
 <a class="back" href="/settings">{{ ui.icon('arrow-left') }} Settings</a>
 <div class="page-head"><div><h1>Upload from Busy</h1><p class="muted">Export from Busy, drop the file here, and the app does the rest.</p></div></div>
+<p class="muted">No Busy file? <a href="/customers/new">Add a customer</a> by hand, or open a customer and press <strong>Add a bill</strong>.</p>
 
 {% if error %}<div class="alert error" role="alert"><strong>That file couldn't be read.</strong> {{ error }}</div>{% endif %}
 {% if result %}
