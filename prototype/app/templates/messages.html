@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Messages{% endblock %}
+{% import "_ui.html" as ui with context %}
 {% block content %}
 <div class="page-head">
   <div>
@@ -9,14 +10,15 @@
 </div>
 
 <section class="card" aria-labelledby="replies" id="live-replies" data-live>
-  <h2 id="replies">Replies from customers</h2>
+  <h2 id="replies">{{ ui.icon('chat') }}Replies from customers</h2>
   {% if replies %}
   <ul class="list">
     {% for m in replies %}
     <li>
+      {{ ui.avatar(m.customer.display_name if m.customer else m.phone) }}
       <div class="grow">
         <div class="title">{% if m.customer %}<a href="/customers/{{ m.customer.id }}">{{ m.customer.display_name }}</a>{% else %}+{{ m.phone }}{% endif %}</div>
-        <div class="small">“{{ m.text }}”</div>
+        <div class="message-text">{{ m.text }}</div>
         <div class="muted small">{{ m.received_at | when(today) }} {{ m.received_at.strftime('%H:%M') }}</div>
       </div>
       {% if not m.handled %}
@@ -25,15 +27,16 @@
     </li>
     {% endfor %}
   </ul>
-  {% else %}<p class="empty">No replies yet.</p>{% endif %}
+  {% else %}{{ ui.empty('messages', 'No replies yet.', 'When a customer writes back on WhatsApp Business, it shows up here.') }}{% endif %}
 </section>
 
 <section class="card section" aria-labelledby="sentlog" id="live-sent" data-live>
-  <h2 id="sentlog">Sent reminders</h2>
+  <h2 id="sentlog">{{ ui.icon('send') }}Sent reminders</h2>
   {% if logs %}
   <ul class="list">
     {% for l in logs %}
     <li>
+      {{ ui.avatar(l.customer.display_name) }}
       <div class="grow">
         <div class="title"><a href="/customers/{{ l.customer.id }}">{{ l.customer.display_name }}</a></div>
         <details data-key="m{{ l.id }}">
@@ -42,11 +45,11 @@
         </details>
         {% if l.error %}<div class="muted small">{{ l.error }}</div>{% endif %}
       </div>
-      <span class="end small muted">{{ l.channel | channel_label }}</span>
+      <span class="end chan-label small muted">{{ ui.channel_icon(l.channel) }}<span>{{ l.channel | channel_label }}</span></span>
       <span class="badge {{ l.status }}" data-status-for="{{ l.id }}">{{ l.status | status_label }}</span>
     </li>
     {% endfor %}
   </ul>
-  {% else %}<p class="empty">No reminders sent yet.</p>{% endif %}
+  {% else %}{{ ui.empty('messages', 'No reminders sent yet.') }}{% endif %}
 </section>
 {% endblock %}

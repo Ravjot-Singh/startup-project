@@ -119,3 +119,20 @@ def channel_label(name: str | None) -> str:
     from app.channels import label
 
     return label(name)
+
+
+def initials(name: str | None) -> str:
+    """Up to two letters for an avatar: 'Sharma General Store' -> 'SG', 'Fresh Mart' -> 'FM'."""
+    words = [w for w in (name or "").replace("&", " ").split() if w[:1].isalnum()]
+    if not words:
+        return "?"
+    return (words[0][0] + (words[1][0] if len(words) > 1 else words[0][1:2])).upper()
+
+
+def avatar_hue(name: str | None) -> int:
+    """A colour (hue, 0-359) that always comes out the same for the same name."""
+    total = 0
+    for ch in (name or "").lower():
+        total = (total * 31 + ord(ch)) % 3600
+    return total % 360
+

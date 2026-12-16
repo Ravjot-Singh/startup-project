@@ -48,11 +48,13 @@ templates = Jinja2Templates(directory=Path(__file__).resolve().parent.parent / "
 templates.env.filters.update(
     inr=ui.inr, when=ui.when, days_text=ui.days_text, overdue_text=ui.overdue_text, tone=ui.tone, status_label=ui.status_label,
     message_label=ui.message_label, when_phrase=ui.when_phrase, channel_label=ui.channel_label,
+    initials=ui.initials, avatar_hue=ui.avatar_hue,
 )
 templates.env.globals["config"] = config
 templates.env.globals["csrf_input"] = csrf_input
-# Changes whenever style.css changes, so browsers fetch the new file instead of a stale cached copy.
-templates.env.globals["asset_v"] = hashlib.sha256((STATIC_DIR / "style.css").read_bytes()).hexdigest()[:10]
+# Changes whenever a stylesheet or script changes, so browsers fetch the new files instead of stale cached copies.
+templates.env.globals["asset_v"] = hashlib.sha256(
+    b"".join(f.read_bytes() for f in sorted(STATIC_DIR.glob("*.css")) + sorted(STATIC_DIR.glob("*.js")))).hexdigest()[:10]
 
 router = APIRouter(dependencies=[Depends(csrf_protect)])
 

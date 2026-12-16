@@ -1,21 +1,29 @@
 {% extends "base.html" %}
 {% block title %}Today{% endblock %}
+{% import "_ui.html" as ui with context %}
 {% block content %}
-<div class="page-head">
-  <div>
-    <h1>Today</h1>
-    <p class="muted">{{ v.today.strftime('%A') }}, {{ v.today | when }}
-      {%- if v.last_import %}{% set w = v.last_import.created_at | when(v.today) %} · Bills updated {{ w | lower if w in ('Today', 'Yesterday') else 'on ' ~ w }}{% endif %}</p>
-  </div>
-  <a class="btn secondary" href="/import">Upload Busy report</a>
-</div>
+<section class="hero" aria-labelledby="today-h">
+  <p class="eyebrow">{{ v.today.strftime('%A') }}, {{ v.today | when }}</p>
+  <h1 id="today-h">Namaste! Here’s your day</h1>
+  {% if v.has_data %}
+  <p class="lead">
+    {%- if v.overdue_total > 0 %}<strong>₹{{ v.overdue_total | inr }}</strong> is past due from {{ v.customers_overdue }} customer{{ 's' if v.customers_overdue != 1 }}.
+      Reminders go out on their own; anything that needs you is listed below.
+    {%- else %}Nothing is past due. Reminders keep going out on their own.{% endif %}
+    {%- if v.last_import %}{% set w = v.last_import.created_at | when(v.today) %} <span class="muted">Bills updated {{ w | lower if w in ('Today', 'Yesterday') else 'on ' ~ w }}.</span>{% endif %}
+  </p>
+  {% endif %}
+  <div class="actions"><a class="btn {{ 'sun' if not v.has_data else 'secondary' }}" href="/import">{{ ui.icon('upload') }} Upload Busy report</a></div>
+</section>
 
 {% if not v.has_data %}
 <section class="card" aria-labelledby="welcome">
+  {% call ui.empty('generic', None) %}
   <h2 id="welcome">Welcome. Let's bring in your bills.</h2>
-  <p class="muted">Export the outstanding (receivables) report from Busy and upload it. The app then works out who owes what
+  <p class="empty-text">Export the outstanding (receivables) report from Busy and upload it. The app then works out who owes what
     and sends polite WhatsApp reminders on its own.</p>
-  <a class="btn" href="/import">Upload Busy report</a>
+  <a class="btn" href="/import">{{ ui.icon('upload') }} Upload Busy report</a>
+  {% endcall %}
 </section>
 {% else %}
 
@@ -25,17 +33,17 @@
 
 <section aria-label="Money at a glance" class="kpis">
   <div class="kpi ok">
-    <div class="label">Collected, last 7 days</div>
+    <div class="label">{{ ui.icon('wallet') }}Collected, last 7 days</div>
     <div class="value">₹{{ v.collected_7d | inr }}</div>
     <div class="hint">Entered here or shown in Busy</div>
   </div>
   <div class="kpi">
-    <div class="label">Due to you</div>
+    <div class="label">{{ ui.icon('rupee') }}Due to you</div>
     <div class="value">₹{{ v.due_total | inr }}</div>
     <div class="hint">{{ v.customers_due }} customer{{ 's' if v.customers_due != 1 }}</div>
   </div>
   <div class="kpi {{ 'danger' if v.overdue_total > 0 }}">
-    <div class="label">Overdue</div>
+    <div class="label">{{ ui.icon('clock') }}Overdue</div>
     <div class="value">₹{{ v.overdue_total | inr }}</div>
     <div class="hint">{{ v.customers_overdue }} customer{{ 's' if v.customers_overdue != 1 }}</div>
   </div>
@@ -43,15 +51,16 @@
 
 <section class="card section" aria-labelledby="needs" id="live-needs" data-live>
   <div class="card-head">
-    <h2 id="needs">Needs you</h2>
+    <h2 id="needs">{{ ui.icon('bell') }}Needs you</h2>
     {% if v.needs_count %}<span class="badge warn">{{ v.needs_count }}</span>{% endif %}
   </div>
   {% if not v.needs_count %}
-  <p class="empty-ok"><span class="dot" aria-hidden="true"></span> All clear. Nothing needs you right now.</p>
+  {{ ui.empty('clear', 'All clear. Nothing needs you right now.', 'Sit back: reminders are going out on their own.') }}
   {% else %}
   <ul class="list">
     {% for m in v.replies %}
-    <li>
+    <li class="rail">
+      {{ ui.avatar(m.customer.display_name if m.customer else m.phone) }}
       <div class="grow">
         <div class="title">{% if m.customer %}<a href="/customers/{{ m.customer.id }}">{{ m.customer.display_name }}</a>{% else %}+{{ m.phone }}{% endif %} replied</div>
         <div class="muted small">“{{ m.text | truncate(120) }}” · {{ m.received_at | when(v.today) }} {{ m.received_at.strftime('%H:%M') }}</div>
@@ -66,7 +75,8 @@
     <li><a href="/messages#replies">See all {{ v.replies_count }} replies</a></li>
     {% endif %}
     {% for l in v.failed %}
-    <li>
+    <li class="rail rail-danger">
+      <span class="item-icon danger">{{ ui.icon('alert') }}</span>
       <div class="grow">
         <div class="title">Message to <a href="/customers/{{ l.customer.id }}">{{ l.customer.display_name }}</a> failed</div>
         <div class="muted small">{{ l.error or 'No reason given' }} · {{ l.run_date | when(v.today) }}</div>
@@ -75,7 +85,8 @@
     </li>
     {% endfor %}
     {% for pr in v.promises %}
-    <li>
+    <li class="rail rail-warn">
+      <span class="item-icon warn">{{ ui.icon('calendar') }}</span>
       <div class="grow">
         <div class="title"><a href="/customers/{{ pr.message.customer.id }}">{{ pr.message.customer.display_name }}</a> promised to pay {{ pr.message.run_date | when_phrase(v.today, 'by') }}</div>
         <div class="muted small">Still owes ₹{{ pr.owed | inr }} and nothing has come in since.{% if pr.message.note %} Note: {{ pr.message.note }}{% endif %}</div>
@@ -86,7 +97,8 @@
     </li>
     {% endfor %}
     {% if v.invites_without_catalogue %}
-    <li>
+    <li class="rail">
+      <span class="item-icon">{{ ui.icon('file') }}</span>
       <div class="grow">
         <div class="title">{{ v.invites_without_catalogue }} reorder invite{{ 's are' if v.invites_without_catalogue != 1 else ' is' }} waiting for a catalogue</div>
         <div class="muted small">Upload your catalogue PDF so it can be sent with them.</div>
@@ -95,7 +107,8 @@
     </li>
     {% endif %}
     {% if v.to_call_count %}
-    <li>
+    <li class="rail rail-warn">
+      <span class="item-icon warn">{{ ui.icon('phone') }}</span>
       <div class="grow">
         <div class="title">{{ v.to_call_count }} customer{{ 's are' if v.to_call_count != 1 else ' is' }} 15+ days overdue. A call may help.</div>
         <div class="muted small">
@@ -106,7 +119,8 @@
     </li>
     {% endif %}
     {% if v.no_phone_count %}
-    <li>
+    <li class="rail rail-danger">
+      <span class="item-icon danger">{{ ui.icon('user') }}</span>
       <div class="grow">
         <div class="title">{{ v.no_phone_count }} customer{{ 's' if v.no_phone_count != 1 }} with dues {{ 'have' if v.no_phone_count != 1 else 'has' }} no WhatsApp number</div>
         <div class="muted small">They won't get reminders until a number is added.</div>
@@ -120,7 +134,7 @@
 
 <section class="card section" aria-labelledby="outgoing" id="live-outgoing" data-live>
   <div class="card-head">
-    <h2 id="outgoing">Going out today</h2>
+    <h2 id="outgoing">{{ ui.icon('send') }}Going out today</h2>
     <span class="status-line small muted">
       {% if v.status.paused %}<span class="badge paused">Paused</span>{% elif v.status.test_mode %}<span class="badge dryrun">Test mode</span>{% elif v.status.live_for_test_group %}<span class="badge dryrun">Test group only</span>{% else %}<span class="badge ok">Automatic</span>{% endif %}
     </span>
@@ -130,6 +144,7 @@
   <ul class="list">
     {% for o in v.outgoing %}
     <li>
+      {{ ui.avatar(o.customer.display_name) }}
       <div class="grow">
         <div class="title"><a href="/customers/{{ o.customer.id }}">{{ o.customer.display_name }}</a></div>
         <div class="muted small">{{ o.label }} · {{ o.note }}</div>
@@ -142,11 +157,11 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="empty">Nothing to send today.</p>
+  {{ ui.empty('messages', 'Nothing to send today.') }}
   {% endif %}
   {% if not v.status.paused %}
   <form method="post" action="/reminders/run" class="section">{{ csrf_input(request) }}
-    <button class="secondary">{{ 'Send now instead of waiting' if v.has_waiting else 'Run the scheduler now' }}</button>
+    <button class="secondary">{{ ui.icon('play') }} {{ 'Send now instead of waiting' if v.has_waiting else 'Run the scheduler now' }}</button>
   </form>
   {% endif %}
 </section>

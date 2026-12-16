@@ -1,32 +1,40 @@
 {% extends "base.html" %}
 {% block title %}{{ c.display_name }}{% endblock %}
+{% import "_ui.html" as ui with context %}
 {% block content %}
-<p class="small"><a href="/customers">← All customers</a></p>
-<div class="page-head">
-  <div>
+<a class="back" href="/customers">{{ ui.icon('arrow-left') }} All customers</a>
+<section class="card profile" aria-label="Customer">
+  {{ ui.avatar(c.display_name, 'lg') }}
+  <div class="who-big">
     <h1>{{ c.display_name }}{% if c.is_lead %} <span class="badge info">Lead</span>{% endif %}</h1>
-    <p class="muted">
-      {% if c.phone %}<a href="tel:+{{ c.phone }}">+{{ c.phone }}</a> · <a href="https://wa.me/{{ c.phone }}" target="_blank" rel="noopener">Open WhatsApp</a>{% else %}No WhatsApp number{% endif %}{% if c.telegram_chat_id %} · On Telegram{% endif %}
-      {% if c.area %} · {{ c.area }}{% endif %}{% if c.salesman %} · Salesman: {{ c.salesman }}{% endif %}
-    </p>
+    <div class="meta">
+      {% if c.phone %}<span>{{ ui.icon('phone') }}<a href="tel:+{{ c.phone }}">+{{ c.phone }}</a></span>{% else %}<span>No WhatsApp number</span>{% endif %}
+      {% if c.telegram_chat_id %}<span>{{ ui.icon('telegram') }}On Telegram</span>{% endif %}
+      {% if c.area %}<span>{{ c.area }}</span>{% endif %}{% if c.salesman %}<span>Salesman: {{ c.salesman }}</span>{% endif %}
+    </div>
+    <div class="chips">
+      {% if not c.phone and not c.telegram_chat_id %}<span class="badge failed">No number</span>
+      {% elif c.reminders_paused %}<span class="badge paused">Reminders paused</span>
+      {% elif not c.whatsapp_opt_in %}<span class="badge skipped">Opted out</span>
+      {% else %}<span class="badge ok">Reminders on</span>{% endif %}
+      {% if c.marketing_opt_in %}<span class="small muted">Offers OK since {{ c.marketing_consent_at | when(today) }}</span>{% endif %}
+    </div>
   </div>
-  <div>
-    {% if not c.phone and not c.telegram_chat_id %}<span class="badge failed">No number</span>
-    {% elif c.reminders_paused %}<span class="badge paused">Reminders paused</span>
-    {% elif not c.whatsapp_opt_in %}<span class="badge skipped">Opted out</span>
-    {% else %}<span class="badge ok">Reminders on</span>{% endif %}
-    {% if c.marketing_opt_in %}<div class="small muted">Offers OK since {{ c.marketing_consent_at | when(today) }}</div>{% endif %}
+  <div class="quick">
+    {% if c.phone %}<a class="btn secondary" href="tel:+{{ c.phone }}">{{ ui.icon('phone') }} Call</a>
+    <a class="btn secondary" href="https://wa.me/{{ c.phone }}" target="_blank" rel="noopener">{{ ui.icon('whatsapp') }} Open WhatsApp</a>{% endif %}
+    <a class="btn" href="#pay">{{ ui.icon('wallet') }} Record payment</a>
   </div>
-</div>
+</section>
 {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
 
 <section class="kpis" aria-label="Balance">
-  <div class="kpi"><div class="label">Due</div><div class="value">₹{{ due | inr }}</div></div>
-  <div class="kpi {{ 'danger' if overdue > 0 }}"><div class="label">Overdue</div><div class="value">₹{{ overdue | inr }}</div></div>
+  <div class="kpi"><div class="label">{{ ui.icon('rupee') }}Due</div><div class="value">₹{{ due | inr }}</div></div>
+  <div class="kpi {{ 'danger' if overdue > 0 }}"><div class="label">{{ ui.icon('clock') }}Overdue</div><div class="value">₹{{ overdue | inr }}</div></div>
   {% if credit > 0 %}
-  <div class="kpi ok"><div class="label">Credit</div><div class="value">₹{{ credit | inr }}</div><div class="hint">Not yet put against a bill</div></div>
+  <div class="kpi ok"><div class="label">{{ ui.icon('wallet') }}Credit</div><div class="value">₹{{ credit | inr }}</div><div class="hint">Not yet put against a bill</div></div>
   {% else %}
-  <div class="kpi"><div class="label">Credit days</div><div class="value">{{ c.credit_days }}</div></div>
+  <div class="kpi"><div class="label">{{ ui.icon('calendar') }}Credit days</div><div class="value">{{ c.credit_days }}</div></div>
   {% endif %}
 </section>
 
@@ -54,46 +62,11 @@
   </fieldset>
 {% endmacro %}
 
-<section class="card section" aria-labelledby="pay">
-  <h2 id="pay">Record a payment</h2>
-  <form method="post" action="/customers/{{ c.id }}/payments" class="stack" data-pay-form>{{ csrf_input(request) }}
-    <div class="form-grid">
-      <div class="field">
-        <label for="amount">Amount received (₹)</label>
-        <input id="amount" name="amount" inputmode="decimal" autocomplete="off" required value="{{ values.get('amount', '') }}" data-total>
-      </div>
-      <div class="field">
-        <label for="received_on">Received on</label>
-        <input id="received_on" name="received_on" type="date" max="{{ today.isoformat() }}" value="{{ values.get('received_on', today.isoformat()) }}" required>
-      </div>
-      <div class="field">
-        <label for="mode">Paid by</label>
-        <select id="mode" name="mode">{% for v, label in modes %}<option value="{{ v }}" {{ 'selected' if values.get('mode') == v }}>{{ label }}</option>{% endfor %}</select>
-      </div>
-      <div class="field">
-        <label for="note">Note <span class="help">(optional)</span></label>
-        <input id="note" name="note" maxlength="200" value="{{ values.get('note', '') }}" placeholder="e.g. cheque number">
-      </div>
-    </div>
-    {% if owing %}{{ bill_split('pay') }}{% endif %}
-    <div><button>Save payment</button></div>
-  </form>
-</section>
-
-{% if credit > 0 and owing %}
-<section class="card section" aria-labelledby="credit">
-  <h2 id="credit">Use ₹{{ credit | inr }} credit</h2>
-  <form method="post" action="/customers/{{ c.id }}/credit" class="stack" data-pay-form="credit">{{ csrf_input(request) }}
-    <input type="hidden" value="{{ credit }}" data-total>
-    {{ bill_split('credit') }}
-    <div><button class="secondary">Put credit against these bills</button></div>
-  </form>
-</section>
-{% endif %}
-
+<div class="detail-grid">
+<div class="col-main">
 <section class="card section" aria-labelledby="remind" id="live-remind" data-live>
   <div class="card-head">
-    <h2 id="remind">Reminders</h2>
+    <h2 id="remind">{{ ui.icon('bell') }}Reminders</h2>
     <form method="post" action="/customers/{{ c.id }}/pause">{{ csrf_input(request) }}
       <button class="quiet">{{ 'Resume reminders' if c.reminders_paused else 'Pause reminders' }}</button>
     </form>
@@ -115,7 +88,7 @@
   {% endif %}
   {% if due > 0 and reach.can_message %}
   <form method="post" action="/customers/{{ c.id }}/send-now" class="section">{{ csrf_input(request) }}
-    <button class="secondary">Send reminder now (₹{{ due | inr }})</button>
+    <button class="sun">{{ ui.icon('send') }} Send reminder now (₹{{ due | inr }})</button>
   </form>
   {% endif %}
   <details class="section" data-key="remind-later" {{ 'open' if values.get('on') }}>
@@ -141,7 +114,7 @@
 </section>
 
 <section class="card section" aria-labelledby="bills">
-  <h2 id="bills">Bills</h2>
+  <h2 id="bills">{{ ui.icon('file') }}Bills</h2>
   {% if invoices %}
   <ul class="list">
     {% for inv in invoices %}
@@ -183,12 +156,12 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="empty">No bills for this customer.</p>
+  {{ ui.empty('generic', 'No bills for this customer.') }}
   {% endif %}
 </section>
 
 <section class="card section" aria-labelledby="received">
-  <h2 id="received">Payments received</h2>
+  <h2 id="received">{{ ui.icon('check-circle') }}Payments received</h2>
   {% if receipts %}
   <ul class="list">
     {% for r in receipts %}
@@ -214,13 +187,82 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="empty">No payments recorded yet.</p>
+  {{ ui.empty('clear', 'No payments recorded yet.') }}
   {% endif %}
 </section>
 
+<section class="card section" aria-labelledby="sent" id="live-sent" data-live>
+  <h2 id="sent">{{ ui.icon('chat') }}Messages</h2>
+  {% if logs or replies %}
+  <ul class="list">
+    {% for m in replies %}
+    <li>
+      <div class="grow">
+        <div class="title">They replied</div>
+        <div class="muted small">“{{ m.text }}” · {{ m.received_at | when(today) }} {{ m.received_at.strftime('%H:%M') }}</div>
+      </div>
+    </li>
+    {% endfor %}
+    {% for l in logs %}
+    <li>
+      {{ ui.channel_icon(l.channel) }}
+      <div class="grow">
+        <details data-key="m{{ l.id }}">
+          <summary>{{ l.run_date | when(today) }} · {{ l | message_label }} · ₹{{ l.amount_due | inr }}</summary>
+          <div class="message-text">{{ l.message_preview }}</div>
+          {% if l.error %}<p class="muted small">{{ l.error }}</p>{% endif %}
+        </details>
+      </div>
+      <span class="badge {{ l.status }}" data-status-for="{{ l.id }}">{{ l.status | status_label }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ ui.empty('messages', 'No messages yet.') }}
+  {% endif %}
+</section>
+</div>
+<div class="col-side">
+<section class="card section" aria-labelledby="pay">
+  <h2 id="pay">{{ ui.icon('wallet') }}Record a payment</h2>
+  <form method="post" action="/customers/{{ c.id }}/payments" class="stack" data-pay-form>{{ csrf_input(request) }}
+    <div class="form-grid">
+      <div class="field">
+        <label for="amount">Amount received (₹)</label>
+        <input id="amount" name="amount" inputmode="decimal" autocomplete="off" required value="{{ values.get('amount', '') }}" data-total>
+      </div>
+      <div class="field">
+        <label for="received_on">Received on</label>
+        <input id="received_on" name="received_on" type="date" max="{{ today.isoformat() }}" value="{{ values.get('received_on', today.isoformat()) }}" required>
+      </div>
+      <div class="field">
+        <label for="mode">Paid by</label>
+        <select id="mode" name="mode">{% for v, label in modes %}<option value="{{ v }}" {{ 'selected' if values.get('mode') == v }}>{{ label }}</option>{% endfor %}</select>
+      </div>
+      <div class="field">
+        <label for="note">Note <span class="help">(optional)</span></label>
+        <input id="note" name="note" maxlength="200" value="{{ values.get('note', '') }}" placeholder="e.g. cheque number">
+      </div>
+    </div>
+    {% if owing %}{{ bill_split('pay') }}{% endif %}
+    <div><button>Save payment</button></div>
+  </form>
+</section>
+
+{% if credit > 0 and owing %}
+<section class="card section" aria-labelledby="credit">
+  <h2 id="credit">{{ ui.icon('sparkle') }}Use ₹{{ credit | inr }} credit</h2>
+  <form method="post" action="/customers/{{ c.id }}/credit" class="stack" data-pay-form="credit">{{ csrf_input(request) }}
+    <input type="hidden" value="{{ credit }}" data-total>
+    {{ bill_split('credit') }}
+    <div><button class="secondary">Put credit against these bills</button></div>
+  </form>
+</section>
+{% endif %}
+
 {% if reach.extra %}
 <section class="card section" aria-labelledby="reach" id="live-reach" data-live>
-  <h2 id="reach">How we reach them</h2>
+  <h2 id="reach">{{ ui.icon('send') }}How we reach them</h2>
   <form method="post" action="/customers/{{ c.id }}/channel" class="form-grid">{{ csrf_input(request) }}
     <div class="field">
       <label for="channel">Send messages by</label>
@@ -272,7 +314,7 @@
 {% endif %}
 
 <details class="card section" {{ 'open' if error and not values }}>
-  <summary>Contact and reminder settings</summary>
+  <summary>{{ ui.icon('user') }} Contact and reminder settings</summary>
   <form method="post" action="/customers/{{ c.id }}/edit" class="form-grid">{{ csrf_input(request) }}
     <div class="field">
       <label for="phone">WhatsApp number</label>
@@ -304,36 +346,7 @@
     <div class="field"><button>Save</button></div>
   </form>
 </details>
-
-<section class="card section" aria-labelledby="sent" id="live-sent" data-live>
-  <h2 id="sent">Messages</h2>
-  {% if logs or replies %}
-  <ul class="list">
-    {% for m in replies %}
-    <li>
-      <div class="grow">
-        <div class="title">They replied</div>
-        <div class="muted small">“{{ m.text }}” · {{ m.received_at | when(today) }} {{ m.received_at.strftime('%H:%M') }}</div>
-      </div>
-    </li>
-    {% endfor %}
-    {% for l in logs %}
-    <li>
-      <div class="grow">
-        <details data-key="m{{ l.id }}">
-          <summary>{{ l.run_date | when(today) }} · {{ l | message_label }} · ₹{{ l.amount_due | inr }}</summary>
-          <div class="message-text">{{ l.message_preview }}</div>
-          {% if l.error %}<p class="muted small">{{ l.error }}</p>{% endif %}
-        </details>
-      </div>
-      <span class="end small muted">{{ l.channel | channel_label }}</span>
-      <span class="badge {{ l.status }}" data-status-for="{{ l.id }}">{{ l.status | status_label }}</span>
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p class="empty">No messages yet.</p>
-  {% endif %}
-</section>
+</div>
+</div>
 <script src="/static/pay.js?v={{ asset_v }}" defer></script>
 {% endblock %}

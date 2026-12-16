@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
+  {% include "_head_theme.html" %}
   <title>{% block title %}Today{% endblock %} · {{ config.BUSINESS_NAME }}</title>
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="preload" href="/static/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
 </head>
 <body>
+{% import "_ui.html" as ui with context %}
 <a class="skip-link" href="#main">Skip to content</a>
 {% set path = request.url.path %}
 {% set section = 'today' if path == '/' else 'customers' if path.startswith('/customers') or path.startswith('/call-list')
@@ -19,30 +20,24 @@
    else 'promotions' if path.startswith(('/promotions', '/products', '/catalogues', '/leads')) else 'settings' %}
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="/">{{ config.BUSINESS_NAME }}</a>
+    <a class="brand" href="/">{{ ui.brand_mark() }}<span>{{ config.BUSINESS_NAME }}</span></a>
     <nav class="nav" aria-label="Main">
-      <a href="/" {% if section == 'today' %}aria-current="page"{% endif %}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/></svg>
-        <span>Today</span></a>
-      <a href="/customers" {% if section == 'customers' %}aria-current="page"{% endif %}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>
-        <span>Customers</span></a>
-      <a href="/messages" {% if section == 'messages' %}aria-current="page"{% endif %}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>
-        <span>Messages</span></a>
-      <a href="/promotions" {% if section == 'promotions' %}aria-current="page"{% endif %}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4h4l6 5V5L7 10z"/><path d="M17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12"/></svg>
-        <span>Promotions</span></a>
-      <a href="/settings" {% if section == 'settings' %}aria-current="page"{% endif %}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
-        <span>Settings</span></a>
+      {% for key, href, label, icon in [('today', '/', 'Today', 'home'), ('customers', '/customers', 'Customers', 'users'),
+                                        ('messages', '/messages', 'Messages', 'chat'), ('promotions', '/promotions', 'Promotions', 'megaphone'),
+                                        ('settings', '/settings', 'Settings', 'gear')] %}
+      <a href="{{ href }}" {% if section == key %}aria-current="page"{% endif %}>{{ ui.icon(icon) }}<span>{{ label }}</span></a>
+      {% endfor %}
     </nav>
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch between light and dark">
+      <span class="when-light">{{ ui.icon('moon') }}</span><span class="when-dark">{{ ui.icon('sun') }}</span>
+    </button>
   </div>
 </header>
 <main id="main" tabindex="-1">
 {% if flash %}<div class="alert {{ flash.kind }}" role="status">{{ flash.text }}</div>{% endif %}
 {% block content %}{% endblock %}
 </main>
+<script src="/static/theme.js?v={{ asset_v }}" defer></script>
 {% if request.session.get('user') %}<script src="/static/live.js?v={{ asset_v }}" defer></script>{% endif %}
 </body>
 </html>

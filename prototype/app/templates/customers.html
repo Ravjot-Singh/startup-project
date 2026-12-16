@@ -1,16 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Customers{% endblock %}
+{% import "_ui.html" as ui with context %}
 {% block content %}
 <div class="page-head">
   <div>
     <h1>Customers</h1>
     <p class="muted">{{ customers | length }} {{ 'customer' if customers | length == 1 else 'customers' }}{% if missing == 'phone' %} with dues but no WhatsApp number{% endif %}</p>
   </div>
-  <a class="btn secondary" href="/call-list">Call list</a>
+  <a class="btn secondary" href="/call-list">{{ ui.icon('phone') }} Call list</a>
 </div>
 
 <form method="get" class="search" role="search">
   <label for="q" class="sr-only">Search customers</label>
+  {{ ui.icon('search') }}
   <input id="q" name="q" value="{{ q }}" placeholder="Search by name, phone or area" autocomplete="off">
   {% if missing %}<input type="hidden" name="missing" value="{{ missing }}">{% endif %}
   <button>Search</button>
@@ -19,13 +21,13 @@
 
 <div class="card">
   <table class="cards">
-    <thead><tr><th scope="col">Customer</th><th scope="col">Phone</th><th scope="col">Area</th><th scope="col">Reminders</th><th scope="col" class="num">Due</th></tr></thead>
+    <thead><tr><th scope="col">Customer</th><th scope="col" class="hide-sm">Phone</th><th scope="col">Reminders</th><th scope="col" class="num">Due</th></tr></thead>
     <tbody>
     {% for c in customers %}
     <tr>
-      <td class="primary"><a href="/customers/{{ c.id }}">{{ c.display_name }}</a></td>
-      <td data-label="Phone">{{ ('+' ~ c.phone) if c.phone else '—' }}</td>
-      <td data-label="Area">{{ c.area or '—' }}</td>
+      <td class="primary"><div class="who">{{ ui.avatar(c.display_name) }}<div><a href="/customers/{{ c.id }}">{{ c.display_name }}</a>
+        <span class="sub">{{ c.area or 'No area' }}{% if c.phone %}<span class="show-sm"> · +{{ c.phone }}</span>{% endif %}</span></div></div></td>
+      <td data-label="Phone" class="hide-sm">{{ ('+' ~ c.phone) if c.phone else '—' }}</td>
       <td data-label="Reminders">
         {% if not c.phone %}<span class="badge failed">No number</span>
         {% elif c.reminders_paused %}<span class="badge paused">Paused</span>
@@ -35,7 +37,7 @@
       <td data-label="Due" class="num">{% set due = balances.get(c.id, 0) %}{% if due > 0 %}₹{{ due | inr }}{% else %}<span class="muted">Nothing due</span>{% endif %}</td>
     </tr>
     {% else %}
-    <tr><td colspan="5" class="empty full">{% if q %}No customer matches “{{ q }}”.{% else %}No customers yet. They appear after you <a href="/import">upload a Busy report</a>.{% endif %}</td></tr>
+    <tr><td colspan="4" class="full">{% if q %}{{ ui.empty('customers', 'No customer matches “' ~ q ~ '”.', 'Try part of the name, the phone number or the area.') }}{% else %}{% call ui.empty('customers', 'No customers yet.') %}<p class="empty-text">They appear after you <a href="/import">upload a Busy report</a>.</p>{% endcall %}{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
