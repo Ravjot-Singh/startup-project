@@ -103,7 +103,7 @@
         <div class="title">{{ v.invites_without_catalogue }} reorder invite{{ 's are' if v.invites_without_catalogue != 1 else ' is' }} waiting for a catalogue</div>
         <div class="muted small">Upload your catalogue PDF so it can be sent with them.</div>
       </div>
-      <a class="btn secondary end" href="/settings#after">Upload catalogue</a>
+      <a class="btn secondary end" href="/settings/after">Upload catalogue</a>
     </li>
     {% endif %}
     {% if v.to_call_count %}
@@ -139,7 +139,7 @@
       {% if v.status.paused %}<span class="badge paused">Paused</span>{% elif v.status.test_mode %}<span class="badge dryrun">Test mode</span>{% elif v.status.live_for_test_group %}<span class="badge dryrun">Test group only</span>{% else %}<span class="badge ok">Automatic</span>{% endif %}
     </span>
   </div>
-  <p class="muted small">{{ v.status.summary }}.{% if v.status.test_mode %} Test mode: messages are recorded but not actually sent on WhatsApp.{% elif v.status.live_for_test_group %} Only your test group gets real messages; the rest are recorded but not sent (<a href="/settings#test-group">change</a>).{% endif %}</p>
+  <p class="muted small">{{ v.status.summary }}.{% if v.status.test_mode %} Test mode: messages are recorded but not actually sent on WhatsApp.{% elif v.status.live_for_test_group %} Only your test group gets real messages; the rest are recorded but not sent (<a href="/settings/sending#test-group">change</a>).{% endif %}</p>
   {% if v.outgoing %}
   <ul class="list">
     {% for o in v.outgoing %}

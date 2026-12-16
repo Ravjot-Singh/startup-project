@@ -308,8 +308,8 @@ def save_promotion_settings(request: Request, cost: str = Form(""), batch: int =
         rate = Decimal(-1)
     if not (Decimal(0) <= rate <= Decimal(20)) or not (1 <= batch <= 500):
         flash(request, "Enter a cost between 0 and 20 rupees, and a batch size between 1 and 500.", "error")
-        return redirect("/settings#promo")
+        return redirect("/settings/promotions")
     settings.set_value(db, "marketing_message_cost", f"{rate:.2f}")
     settings.set_value(db, "promo_batch_size", batch)
     flash(request, "Saved.")
-    return redirect("/settings#promo")
+    return redirect("/settings/promotions")

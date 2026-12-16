@@ -431,11 +431,25 @@ def reply_handled(mid: int, request: Request, next: str = Form(""), db: Session 
 
 # ---------- settings ----------
 
+SETTINGS_PAGES = ("sending", "channels", "bills", "after", "promotions")
+
+
 @router.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    return render(request, "settings.html", _settings_ctx(db, user))
+
+
+@router.get("/settings/{section}", response_class=HTMLResponse)
+def settings_section(section: str, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    if section not in SETTINGS_PAGES:
+        _404()
+    return render(request, f"settings_{section}.html", _settings_ctx(db, user))
+
+
+def _settings_ctx(db: Session, user: str) -> dict:
     rules = db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None)).order_by(ReminderRule.offset_days)).all()
     last_import = db.scalar(select(ImportBatch).order_by(ImportBatch.id.desc()).limit(1))
-    return render(request, "settings.html", {
+    return {
         "status": sending_status(db), "rules": rules, "last_import": last_import, "user": user,
         "auto_bills": settings.get_bool(db, "send_bills_automatically"),
         "thanks_on": settings.get_bool(db, "send_thank_you"), "reorder_on": settings.get_bool(db, "send_reorder_invites"),
@@ -443,7 +457,7 @@ def settings_page(request: Request, db: Session = Depends(get_db), user: str = D
         "promo_cost": settings.get(db, "marketing_message_cost"), "promo_batch": settings.get_int(db, "promo_batch_size"),
         "group_phones": _short_phones(settings.test_group_phones(db)),
         "ch": _channels_view(db),
-    })
+    }
 
 
 def _short_phones(numbers: set[str]) -> str:
@@ -469,6 +483,8 @@ def _channels_view(db: Session) -> dict:
 
         view["telegram_bot"] = telegram_channel().username()
         view["telegram_linked"] = db.scalar(select(func.count(Customer.id)).where(Customer.telegram_chat_id.is_not(None))) or 0
+        view["telegram_waiting"] = db.scalars(select(Customer).where(Customer.telegram_chat_id.is_(None), Customer.is_active,
+                                                                     Customer.is_lead.is_(False)).order_by(Customer.name).limit(12)).all()
     return view
 
 
@@ -490,11 +506,11 @@ def save_default_channel(request: Request, channel: str = Form("auto"), db: Sess
                          user: str = Depends(require_login)):
     if channel != "auto" and channel not in config.enabled_channels():
         flash(request, "That channel is switched off.", "error")
-        return redirect("/settings#channels")
+        return redirect("/settings/channels")
     settings.set_value(db, "default_channel", channel)
     flash(request, f"Saved. Customers set to Automatic get messages by {channels.label(channel).lower()}"
                    + (" (the first channel that can reach them)." if channel == "auto" else " first."))
-    return redirect("/settings#channels")
+    return redirect("/settings/channels")
 
 
 @router.post("/settings/waweb")
@@ -507,7 +523,7 @@ def save_waweb_safety(request: Request, daily_cap: int = Form(30), min_gap: int 
             (numbers.append(n) if (n := normalize_phone(part)) else bad.append(part.strip()))
     if bad:
         flash(request, f"Not a mobile number: {', '.join(bad[:5])}. Nothing was changed.", "error")
-        return redirect("/settings#channels")
+        return redirect("/settings/channels")
     min_gap = max(3, min(min_gap, 600))
     settings.set_value(db, "waweb_daily_cap", max(1, min(daily_cap, 100)))
     settings.set_value(db, "waweb_min_gap_seconds", min_gap)
@@ -515,7 +531,7 @@ def save_waweb_safety(request: Request, daily_cap: int = Form(30), min_gap: int 
     settings.set_value(db, "waweb_known_only", known_only)
     settings.set_value(db, "waweb_allow_phones", ",".join(dict.fromkeys(numbers)))
     flash(request, "Saved the WhatsApp demo number's safety limits.")
-    return redirect("/settings#channels")
+    return redirect("/settings/channels")
 
 
 @router.post("/settings/waweb/logout")
@@ -526,7 +542,7 @@ def waweb_logout(request: Request, user: str = Depends(require_login)):
         flash(request, "Logged out of the WhatsApp demo number. Scan the new QR code to log in again.")
     else:
         flash(request, "Couldn't reach the WhatsApp demo sender.", "error")
-    return redirect("/settings#channels")
+    return redirect("/settings/channels")
 
 
 GUIDE_PATH = config.PROJECT_DIR / "docs" / "owner-guide.md"
@@ -551,12 +567,12 @@ def save_followups(request: Request, send_thank_you: bool = Form(False), send_re
                    reorder_fallback_days: int = Form(7), db: Session = Depends(get_db), user: str = Depends(require_login)):
     if not 1 <= reorder_fallback_days <= 90:
         flash(request, "Choose between 1 and 90 days.", "error")
-        return redirect("/settings")
+        return redirect("/settings/after")
     settings.set_value(db, "send_thank_you", send_thank_you)
     settings.set_value(db, "send_reorder_invites", send_reorder_invites)
     settings.set_value(db, "reorder_fallback_days", reorder_fallback_days)
     flash(request, "Saved.")
-    return redirect("/settings")
+    return redirect("/settings/after")
 
 
 @router.post("/settings/catalogue")
@@ -567,9 +583,9 @@ async def upload_catalogue(request: Request, file: UploadFile = File(...), db: S
     except storage.StorageError as e:
         db.rollback()
         flash(request, str(e), "error")
-        return redirect("/settings")
+        return redirect("/settings/after")
     flash(request, "Catalogue saved. Reorder invites will send it.")
-    return redirect("/settings")
+    return redirect("/settings/after")
 
 
 @router.post("/settings/catalogue/remove")
@@ -580,7 +596,7 @@ def remove_catalogue(request: Request, db: Session = Depends(get_db), user: str 
         except storage.StorageError:  # used by a promotion: keep the file, just stop using it for invites
             settings.set_value(db, "current_catalogue_file_id", "")
     flash(request, "Catalogue removed. Reorder invites wait until you upload a new one.", "warn")
-    return redirect("/settings")
+    return redirect("/settings/after")
 
 
 @router.get("/catalogue.pdf")
@@ -595,7 +611,7 @@ def toggle_pause(request: Request, db: Session = Depends(get_db), user: str = De
     settings.set_value(db, "sending_paused", paused)
     flash(request, "Automatic sending paused. Nothing goes out until you resume." if paused
           else "Automatic sending resumed.", "warn" if paused else "ok")
-    return redirect("/settings")
+    return redirect("/settings/sending")
 
 
 @router.post("/settings/test-group")
@@ -611,10 +627,10 @@ def save_test_group(request: Request, mode: str = Form("everyone"), phones: str 
             bad.append(part.strip())
     if bad:
         flash(request, f"Not a mobile number: {', '.join(bad[:5])}. Nothing was changed.", "error")
-        return redirect("/settings")
+        return redirect("/settings/sending")
     if mode == "group" and not numbers:
         flash(request, "Add at least one number for the test group.", "error")
-        return redirect("/settings")
+        return redirect("/settings/sending")
     settings.set_value(db, "test_group_phones", ",".join(dict.fromkeys(numbers)))
     settings.set_value(db, "test_group_only", mode == "group")
     if mode == "group":
@@ -622,7 +638,7 @@ def save_test_group(request: Request, mode: str = Form("everyone"), phones: str 
         flash(request, f"Saved. Real messages go only to {n} test number{'s' if n != 1 else ''}.")
     else:
         flash(request, "Saved. Real messages go to everyone.")
-    return redirect("/settings")
+    return redirect("/settings/sending")
 
 
 @router.post("/settings/bills")
@@ -630,7 +646,7 @@ def toggle_auto_bills(request: Request, db: Session = Depends(get_db), user: str
     on = not settings.get_bool(db, "send_bills_automatically")
     settings.set_value(db, "send_bills_automatically", on)
     flash(request, "New bills will be sent automatically." if on else "New bills won't be sent automatically. Use “Send bill” on a customer's page.")
-    return redirect("/settings")
+    return redirect("/settings/bills")
 
 
 @router.post("/settings/sending")
@@ -651,7 +667,7 @@ def save_sending(
         settings.set_value(db, "send_window_start", window_start)
         settings.set_value(db, "send_window_end", window_end)
         flash(request, f"Saved. Reminders go out from {run_hour}:00 each day.")
-    return redirect("/settings")
+    return redirect("/settings/sending")
 
 
 RULE_RANGE = (-30, 365)

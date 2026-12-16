@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Channels and devices · Settings{% endblock %}
+{% block content %}
+{% import "_ui.html" as ui with context %}
+{{ ui.back("/settings", "Settings") }}
+<div class="page-head"><div><h1>Channels and devices</h1>
+  <p class="muted">How messages go out, and linking the phones and bots that send them.</p></div></div>
+
+{% set states = {'open': 'Connected', 'qr': 'Scan to link', 'connecting': 'Connecting', 'starting': 'Starting', 'logged_out': 'Logged out', 'replaced': 'Open elsewhere', 'offline': 'Not running'} %}
+<div class="settings-grid">
+
+{% if ch.waweb is defined %}
+{% set w = ch.waweb %}
+<section class="card wide" aria-labelledby="link-h" id="waweb-card" data-poll="/waweb/status">
+  <div class="card-head">
+    <h2 id="link-h">{{ ui.icon('device') }}WhatsApp demo phone</h2>
+    <span class="badge {{ 'ok' if w.state == 'open' else ('warn' if w.state in ('qr', 'connecting', 'starting') else 'failed') }}" data-waweb="badge">{{ states.get(w.state, w.state) }}</span>
+  </div>
+  {% if w.state == 'open' %}
+  <ol class="steps-howto">
+    <li class="done"><span data-waweb="text">Linked as +{{ w.me }}. Reminders can go from this phone now.</span></li>
+  </ol>
+  {% else %}
+  <div class="tg-invite">
+    <img data-waweb="qr" class="qr" src="{{ w.qr_data_url or '' }}" alt="QR code to link the WhatsApp demo phone" width="260" height="260" {{ 'hidden' if not w.qr_data_url }}>
+    <div>
+      <ol class="steps-howto">
+        <li><span>On the demo phone, open <strong>WhatsApp → Settings → Linked devices</strong>.</span></li>
+        <li><span>Tap <strong>Link a device</strong> and point the phone at this code.</span></li>
+        <li><span>Done. This page shows <strong>Connected</strong> by itself.</span></li>
+      </ol>
+      <p class="muted small" data-waweb="text">{% if w.state == 'qr' %}The code renews every few seconds; just keep the phone pointed at it.
+        {% elif w.state == 'offline' %}The demo sender isn't running ({{ w.error }}). It starts with the app when Node.js is installed and <code>npm install</code> was run in prototype/waweb.
+        {% else %}Getting a code from WhatsApp…{% endif %}</p>
+    </div>
+  </div>
+  {% endif %}
+  <p class="muted small"><span data-waweb="sent">{{ ch.waweb_sent_today }}</span> of {{ ch.waweb_settings.waweb_daily_cap }} messages sent today.
+    <strong>Use a spare number only:</strong> this way of sending isn't allowed by WhatsApp and the number can be banned. To keep it safe
+    it writes only to people who wrote to it first, one message at a time with pauses.</p>
+  <details class="section">
+    <summary>Safety limits</summary>
+    <form method="post" action="/settings/waweb" class="form-grid">{{ csrf_input(request) }}
+      <div class="field"><label for="waweb-cap">Messages a day (at most)</label>
+        <input id="waweb-cap" name="daily_cap" type="number" min="1" max="100" value="{{ ch.waweb_settings.waweb_daily_cap }}"></div>
+      <div class="field"><label for="waweb-min">Pause between messages, from (seconds)</label>
+        <input id="waweb-min" name="min_gap" type="number" min="3" max="600" value="{{ ch.waweb_settings.waweb_min_gap_seconds }}"></div>
+      <div class="field"><label for="waweb-max">to (seconds)</label>
+        <input id="waweb-max" name="max_gap" type="number" min="3" max="900" value="{{ ch.waweb_settings.waweb_max_gap_seconds }}"></div>
+      <label class="check"><input type="checkbox" name="known_only" value="true" {{ 'checked' if ch.waweb_known_only }}> Only write to people who wrote first</label>
+      <div class="field"><label for="waweb-allow">Also allowed <span class="help">(numbers, comma separated)</span></label>
+        <input id="waweb-allow" name="allow" maxlength="500" inputmode="tel" value="{{ ch.waweb_allow }}" placeholder="your own test phones"></div>
+      <div class="field"><button class="secondary">Save</button></div>
+    </form>
+  </details>
+  {% if w.state == 'open' %}
+  <form method="post" action="/settings/waweb/logout" class="section">{{ csrf_input(request) }}
+    <button class="quiet">{{ ui.icon('logout') }} Unlink the demo phone</button>
+  </form>
+  {% endif %}
+</section>
+<script src="/static/waweb.js?v={{ asset_v }}" defer></script>
+{% endif %}
+
+{% if 'telegram' in ch.enabled %}
+<section class="card wide" aria-labelledby="tg-h">
+  <div class="card-head">
+    <h2 id="tg-h">{{ ui.icon('telegram') }}Telegram</h2>
+    {% if ch.telegram_bot %}<span class="badge ok">@{{ ch.telegram_bot }}</span>{% else %}<span class="badge failed">Bot not reachable</span>{% endif %}
+  </div>
+  <p>{{ ch.telegram_linked }} customer{{ 's' if ch.telegram_linked != 1 }} connected. Each customer connects once, from an invite you make on their page.</p>
+  {% if ch.telegram_waiting %}
+  <h3 class="small muted">Not connected yet</h3>
+  <ul class="list">
+    {% for c in ch.telegram_waiting %}
+    <li>
+      {{ ui.avatar(c.display_name, 'sm') }}
+      <div class="grow"><div class="title">{{ c.display_name }}</div></div>
+      <a class="btn secondary small-btn end" href="/customers/{{ c.id }}/telegram">{{ ui.icon('qr') }} Invite</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card {{ 'wide' if not ch.extra }}" aria-labelledby="default-h">
+  <h2 id="default-h">{{ ui.icon('send') }}Default mode of sending</h2>
+  {% if ch.extra %}
+  <form method="post" action="/settings/channels" class="form-grid">{{ csrf_input(request) }}
+    <div class="field">
+      <label for="default-channel">Customers get messages by</label>
+      <select id="default-channel" name="channel">
+        {% for c in ch.choices %}<option value="{{ c }}" {{ 'selected' if c == ch.default }}>{{ c | channel_label }}{{ ' (first one that can reach them)' if c == 'auto' }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><button class="secondary">Save</button></div>
+  </form>
+  <p class="muted small">For everyone without their own choice. If it can't reach someone, the next is tried: WhatsApp Business, then the demo phone, then Telegram.</p>
+  {% else %}
+  <p>Messages go by WhatsApp Business. A spare WhatsApp “demo phone” or a Telegram bot can be added to test and show the app (see the help page).</p>
+  {% endif %}
+</section>
+</div>
+{% endblock %}

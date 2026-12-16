@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Promotions · Settings{% endblock %}
+{% block content %}
+{% import "_ui.html" as ui %}
+{{ ui.back("/settings", "Settings") }}
+<div class="page-head"><div><h1>Promotions</h1><p class="muted">Cost estimate and sending pace for promotions.</p></div></div>
+
+<section class="card" aria-labelledby="promo-h" id="promo">
+  <h2 id="promo-h">{{ ui.icon('megaphone') }}Promotions</h2>
+  <form method="post" action="/settings/promotions" class="form-grid">{{ csrf_input(request) }}
+    <div class="field">
+      <label for="cost">Meta's charge per marketing message (₹)</label>
+      <input id="cost" name="cost" inputmode="decimal" value="{{ promo_cost }}">
+    </div>
+    <div class="field">
+      <label for="batch">Promotion messages per 10 minutes</label>
+      <input id="batch" name="batch" type="number" min="1" max="500" value="{{ promo_batch }}">
+    </div>
+    <div class="field"><button class="secondary">Save</button></div>
+  </form>
+  <p class="muted small">The charge is only used to estimate a promotion's cost; Meta changes its prices, so check
+    WhatsApp Manager → Pricing. Sending in small batches keeps a new WhatsApp number inside its daily limits.</p>
+</section>
+{% endblock %}

@@ -3,221 +3,40 @@
 {% block content %}
 {% import "_ui.html" as ui %}
 <div class="page-head">
-  <div><h1>Settings</h1><p class="muted">How and when the app sends, and how it looks on this device.</p></div>
+  <div><h1>Settings</h1><p class="muted">The defaults for everyone. Tap a section to change it.</p></div>
   <a class="btn secondary" href="/help">{{ ui.icon('help') }} How to use the app</a>
 </div>
 
+{% set w = ch.waweb if ch.waweb is defined else None %}
+<nav class="summary-grid" aria-label="Settings">
+  {% call ui.summary_card('/settings/sending', 'clock', 'Sending', badge=(('paused', 'Paused') if status.paused else ('ok', 'On')), tone=('warn' if status.paused else '')) -%}
+    From {{ '%02d:00' % status.run_hour }} · only {{ status.window_start }}:00–{{ status.window_end }}:00 ·
+    {% if status.test_mode %}<span class="badge dryrun">Nobody yet (test mode)</span>{% elif status.test_group is not none %}<span class="badge dryrun">Test group only</span>{% else %}<span class="badge ok">Everyone</span>{% endif %}
+  {%- endcall %}
+  {% call ui.summary_card('/settings/channels', 'device', 'Channels and devices',
+       badge=((('ok', 'Phone linked') if w.state == 'open' else ('failed', 'Not running') if w.state == 'offline' else ('warn', 'Link the phone')) if w else None),
+       tone=('warn' if w and w.state != 'open' else '')) -%}
+    {{ ch.default | channel_label }}{% if 'telegram' in ch.enabled %} · Telegram: {{ ch.telegram_linked }} connected{% endif %}{% if not ch.extra %} · WhatsApp Business only{% endif %}
+  {%- endcall %}
+  {% call ui.summary_card('/rules', 'calendar', 'Reminder schedule') -%}
+    {% set on = rules | selectattr('is_active') | list %}{{ on | length }} day{{ 's' if on | length != 1 }}: {% for r in on[:3] %}{{ r.offset_days | days_text | lower }}{{ ', ' if not loop.last }}{% endfor %}{% if on | length > 3 %}…{% endif %}
+  {%- endcall %}
+  {% call ui.summary_card('/settings/bills', 'file', 'Bills on WhatsApp', badge=(('ok', 'Automatic') if auto_bills else ('skipped', 'Off'))) -%}
+    {{ 'New bills go out about 30 minutes after an upload' if auto_bills else 'Send bills by hand from a customer\'s page' }}
+  {%- endcall %}
+  {% call ui.summary_card('/settings/after', 'sparkle', 'After full payment') -%}
+    {{ 'Thank-you' if thanks_on else 'No thank-you' }} · {{ 'reorder invites' if reorder_on else 'no reorder invites' }} · {{ catalogue.filename if catalogue else 'No catalogue yet' }}
+  {%- endcall %}
+  {% call ui.summary_card('/settings/promotions', 'megaphone', 'Promotions') -%}
+    ₹{{ promo_cost }} a message · {{ promo_batch }} every 10 minutes
+  {%- endcall %}
+  {% call ui.summary_card('/import', 'upload', 'Busy uploads') -%}
+    {% if last_import %}Last upload {{ last_import.created_at | when(today) }} at {{ last_import.created_at.strftime('%H:%M') }}{% else %}Nothing uploaded yet{% endif %}
+  {%- endcall %}
+</nav>
+
 <div class="settings-grid">
-
-<section class="card wide" aria-labelledby="sending">
-  <div class="card-head">
-    <h2 id="sending">{{ ui.icon('clock') }}Automatic sending</h2>
-    {% if status.paused %}<span class="badge paused">Paused</span>{% else %}<span class="badge ok">On</span>{% endif %}
-  </div>
-  <p>{{ status.summary }}.</p>
-  {% if status.test_mode %}<p class="muted small">Test mode: messages are recorded on the Messages page but not sent on WhatsApp until the WhatsApp account is connected.</p>{% endif %}
-  <form method="post" action="/settings/pause">{{ csrf_input(request) }}
-    {% if status.paused %}<button>{{ ui.icon('play') }} Resume automatic sending</button>
-    {% else %}<button class="secondary">{{ ui.icon('pause') }} Pause all sending</button>{% endif %}
-  </form>
-  <details class="section">
-    <summary>Change the send time and sending hours</summary>
-    <form method="post" action="/settings/sending" class="form-grid">{{ csrf_input(request) }}
-      <div class="field">
-        <label for="run_hour">Daily reminders go out from</label>
-        <select id="run_hour" name="run_hour">{% for h in range(6, 22) %}<option value="{{ h }}" {{ 'selected' if h == status.run_hour }}>{{ '%d:00' % h }}</option>{% endfor %}</select>
-      </div>
-      <div class="field">
-        <label for="window_start">Never send before</label>
-        <select id="window_start" name="window_start">{% for h in range(5, 13) %}<option value="{{ h }}" {{ 'selected' if h == status.window_start }}>{{ '%d:00' % h }}</option>{% endfor %}</select>
-      </div>
-      <div class="field">
-        <label for="window_end">Never send after</label>
-        <select id="window_end" name="window_end">{% for h in range(15, 24) %}<option value="{{ h }}" {{ 'selected' if h == status.window_end }}>{{ '%d:00' % h }}</option>{% endfor %}</select>
-      </div>
-      <div class="field"><button>Save</button></div>
-    </form>
-    <p class="muted small">Reminders you set for a specific time, and retries, also wait for these hours. “Send reminder now” on a customer's page goes straight away.</p>
-  </details>
-</section>
-
-<section class="card section wide" aria-labelledby="group-h" id="test-group">
-  <div class="card-head">
-    <h2 id="group-h">{{ ui.icon('shield') }}Who gets real messages</h2>
-    {% if status.test_mode %}<span class="badge dryrun">Nobody yet (test mode)</span>
-    {% elif status.test_group is not none %}<span class="badge dryrun">Test group only</span>
-    {% else %}<span class="badge ok">Everyone</span>{% endif %}
-  </div>
-  {% if status.test_mode %}
-  <p class="muted small">The app is in test mode, so nothing is sent on WhatsApp yet. When WhatsApp is connected, you can start with a few people you trust before switching to everyone.</p>
-  {% else %}
-  <p class="muted small">For the first days on WhatsApp, send real messages only to a few numbers (your own, a family member, friendly customers). Messages for everyone else are written and listed on the Messages page as “Test mode”, but not sent.</p>
-  {% endif %}
-  <form method="post" action="/settings/test-group" class="section">{{ csrf_input(request) }}
-    <fieldset class="split">
-      <legend>Send real messages to</legend>
-      <label class="check"><input type="radio" name="mode" value="everyone" {{ 'checked' if status.test_group is none }}> Everyone</label>
-      <label class="check"><input type="radio" name="mode" value="group" {{ 'checked' if status.test_group is not none }}> Only these numbers</label>
-    </fieldset>
-    <div class="form-grid section">
-      <div class="field"><label for="group-phones">Test numbers <span class="help">(comma separated)</span></label>
-        <input id="group-phones" name="phones" value="{{ group_phones }}" maxlength="500" inputmode="tel" placeholder="98765 43210, 98111 22233"></div>
-      <div class="field"><button>Save</button></div>
-    </div>
-  </form>
-</section>
-
-{% if ch.extra %}
-<section class="card section wide" aria-labelledby="channels-h" id="channels">
-  <h2 id="channels-h">{{ ui.icon('send') }}Channels</h2>
-  <p class="muted small">Besides WhatsApp Business (Meta), messages can go from a spare WhatsApp “demo number” or a Telegram bot,
-    to test and show the app before the business account is ready. Each customer's page says how they're reached.</p>
-  <form method="post" action="/settings/channels" class="form-grid">{{ csrf_input(request) }}
-    <div class="field">
-      <label for="default-channel">Customers on “Automatic” get messages by</label>
-      <select id="default-channel" name="channel">
-        {% for c in ch.choices %}<option value="{{ c }}" {{ 'selected' if c == ch.default }}>{{ c | channel_label }}{{ ' (first one that can reach them)' if c == 'auto' }}</option>{% endfor %}
-      </select>
-    </div>
-    <div class="field"><button class="secondary">Save</button></div>
-  </form>
-  <p class="muted small">If that channel can't reach someone, the next one is tried: WhatsApp Business, then the demo number, then Telegram.</p>
-
-  {% if ch.waweb is defined %}
-  {% set w = ch.waweb %}
-  <div class="section" id="waweb-card" data-poll="/waweb/status">
-    <div class="card-head">
-      <h3>{{ ui.icon('whatsapp') }}WhatsApp demo number</h3>
-      <span class="badge {{ 'ok' if w.state == 'open' else ('warn' if w.state in ('qr', 'connecting', 'starting') else 'failed') }}" data-waweb="badge">{{ {'open': 'Connected', 'qr': 'Scan to log in', 'connecting': 'Connecting', 'starting': 'Starting', 'logged_out': 'Logged out', 'replaced': 'Open elsewhere', 'offline': 'Not running'}.get(w.state, w.state) }}</span>
-    </div>
-    <p data-waweb="text">{% if w.state == 'open' %}Logged in as +{{ w.me }}.
-      {% elif w.state == 'qr' %}On the demo phone: WhatsApp → Settings → Linked devices → Link a device, then scan this code.
-      {% elif w.state == 'offline' %}The demo sender isn't running ({{ w.error }}). It starts with the app when Node.js is installed and <code>npm install</code> was run in prototype/waweb.
-      {% else %}Connecting to WhatsApp…{% endif %}</p>
-    <img data-waweb="qr" src="{{ w.qr_data_url or '' }}" alt="QR code to link the WhatsApp demo number" width="240" height="240" {{ 'hidden' if not w.qr_data_url }}>
-    <p class="muted small"><span data-waweb="sent">{{ ch.waweb_sent_today }}</span> of {{ ch.waweb_settings.waweb_daily_cap }} messages sent today.</p>
-    <p class="muted small"><strong>Use a spare number only.</strong> This way of sending isn't allowed by WhatsApp and the number can be banned.
-      To keep it safe it writes only to people who wrote to it first, one message at a time with pauses, and shows “typing…”.</p>
-    <details class="section">
-      <summary>Safety limits</summary>
-      <form method="post" action="/settings/waweb" class="form-grid">{{ csrf_input(request) }}
-        <div class="field"><label for="waweb-cap">Messages a day (at most)</label>
-          <input id="waweb-cap" name="daily_cap" type="number" min="1" max="100" value="{{ ch.waweb_settings.waweb_daily_cap }}"></div>
-        <div class="field"><label for="waweb-min">Pause between messages, from (seconds)</label>
-          <input id="waweb-min" name="min_gap" type="number" min="3" max="600" value="{{ ch.waweb_settings.waweb_min_gap_seconds }}"></div>
-        <div class="field"><label for="waweb-max">to (seconds)</label>
-          <input id="waweb-max" name="max_gap" type="number" min="3" max="900" value="{{ ch.waweb_settings.waweb_max_gap_seconds }}"></div>
-        <label class="check"><input type="checkbox" name="known_only" value="true" {{ 'checked' if ch.waweb_known_only }}> Only write to people who wrote first</label>
-        <div class="field"><label for="waweb-allow">Also allowed <span class="help">(numbers, comma separated)</span></label>
-          <input id="waweb-allow" name="allow" maxlength="500" inputmode="tel" value="{{ ch.waweb_allow }}" placeholder="your own test phones"></div>
-        <div class="field"><button class="secondary">Save</button></div>
-      </form>
-    </details>
-    {% if w.state == 'open' %}
-    <form method="post" action="/settings/waweb/logout" class="section">{{ csrf_input(request) }}
-      <button class="quiet">Log out of the demo number</button>
-    </form>
-    {% endif %}
-  </div>
-  {% endif %}
-
-  {% if 'telegram' in ch.enabled %}
-  <div class="section">
-    <div class="card-head">
-      <h3>{{ ui.icon('telegram') }}Telegram</h3>
-      {% if ch.telegram_bot %}<span class="badge ok">@{{ ch.telegram_bot }}</span>{% else %}<span class="badge failed">Bot not reachable</span>{% endif %}
-    </div>
-    <p class="muted small">{{ ch.telegram_linked }} customer{{ 's' if ch.telegram_linked != 1 }} connected. Each customer's page has their invite link and QR code.</p>
-  </div>
-  {% endif %}
-</section>
-<script src="/static/waweb.js?v={{ asset_v }}" defer></script>
-{% endif %}
-
-<section class="card section wide" aria-labelledby="after-h" id="after">
-  <h2 id="after-h">{{ ui.icon('sparkle') }}After full payment</h2>
-  <p class="muted small">When a customer has paid everything, they get a thank-you. Customers who agreed to offers also get an
-    invitation to order again, with your catalogue, around when they usually order (their usual gap between bills, or the
-    number of days below if they have few bills). It's cancelled if they order first.</p>
-  <form method="post" action="/settings/followups" class="form-grid">{{ csrf_input(request) }}
-    <label class="check"><input type="checkbox" name="send_thank_you" value="true" {{ 'checked' if thanks_on }}> Send a thank-you</label>
-    <label class="check"><input type="checkbox" name="send_reorder_invites" value="true" {{ 'checked' if reorder_on }}> Send reorder invites</label>
-    <div class="field">
-      <label for="fallback_days">Invite after (days), if their rhythm isn't known</label>
-      <input id="fallback_days" name="reorder_fallback_days" type="number" min="1" max="90" value="{{ fallback_days }}">
-    </div>
-    <div class="field"><button class="secondary">Save</button></div>
-  </form>
-  <div class="section">
-    <h3>Catalogue sent with invites</h3>
-    {% if catalogue %}
-    <p><a href="/catalogue.pdf" target="_blank" rel="noopener">{{ catalogue.filename }}</a>
-      <span class="muted small">· {{ catalogue.created_at | when(today) }}</span></p>
-    {% else %}<p class="muted">No catalogue yet. Reorder invites wait until there is one.</p>{% endif %}
-    <a class="btn secondary" href="/catalogues">{{ 'Change catalogue' if catalogue else 'Build or upload a catalogue' }}</a>
-  </div>
-</section>
-
-<section class="card section" aria-labelledby="billsend">
-  <div class="card-head">
-    <h2 id="billsend">{{ ui.icon('file') }}Bills on WhatsApp</h2>
-    {% if auto_bills %}<span class="badge ok">Automatic</span>{% else %}<span class="badge skipped">Off</span>{% endif %}
-  </div>
-  <p>{% if auto_bills %}When a Busy upload has a new bill (from the last 3 days), its PDF goes to the customer about 30 minutes later.
-     Upload Busy's bill PDFs before then to send those; otherwise a bill summary is sent.{% else %}New bills are not sent automatically.
-     You can still send any bill from the customer's page.{% endif %}</p>
-  <form method="post" action="/settings/bills">{{ csrf_input(request) }}
-    <button class="secondary">{{ 'Stop sending new bills automatically' if auto_bills else 'Send new bills automatically' }}</button>
-  </form>
-</section>
-
-<section class="card section" aria-labelledby="promo-h" id="promo">
-  <h2 id="promo-h">{{ ui.icon('megaphone') }}Promotions</h2>
-  <form method="post" action="/settings/promotions" class="form-grid">{{ csrf_input(request) }}
-    <div class="field">
-      <label for="cost">Meta's charge per marketing message (₹)</label>
-      <input id="cost" name="cost" inputmode="decimal" value="{{ promo_cost }}">
-    </div>
-    <div class="field">
-      <label for="batch">Promotion messages per 10 minutes</label>
-      <input id="batch" name="batch" type="number" min="1" max="500" value="{{ promo_batch }}">
-    </div>
-    <div class="field"><button class="secondary">Save</button></div>
-  </form>
-  <p class="muted small">The charge is only used to estimate a promotion's cost; Meta changes its prices, so check
-    WhatsApp Manager → Pricing. Sending in small batches keeps a new WhatsApp number inside its daily limits.</p>
-</section>
-
-<section class="card section" aria-labelledby="schedule">
-  <div class="card-head">
-    <h2 id="schedule">{{ ui.icon('calendar') }}Reminder schedule</h2>
-    <a href="/rules">Change</a>
-  </div>
-  <ul class="list">
-    {% for r in rules %}
-    <li>
-      <div class="grow">{{ r.offset_days | days_text }}</div>
-      <span class="muted small">{{ r.template_name | tone }}</span>
-      {% if not r.is_active %}<span class="badge skipped">Off</span>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-
-<section class="card section" aria-labelledby="data">
-  <h2 id="data">{{ ui.icon('upload') }}Your data</h2>
-  <ul class="list">
-    <li>
-      <div class="grow">
-        <div class="title">Busy reports</div>
-        <div class="muted small">{% if last_import %}Last upload {{ last_import.created_at | when(today) }} at {{ last_import.created_at.strftime('%H:%M') }}{% else %}Nothing uploaded yet{% endif %}</div>
-      </div>
-      <a class="btn secondary end" href="/import">{{ ui.icon('upload') }} Upload</a>
-    </li>
-  </ul>
-</section>
-
-<section class="card section" aria-labelledby="look-h" id="appearance">
+<section class="card" aria-labelledby="look-h" id="appearance">
   <h2 id="look-h">{{ ui.icon('sun') }}Appearance</h2>
   <p class="muted small">Light or dark, on this device only. Automatic follows your phone or computer.</p>
   <fieldset class="segmented">
@@ -227,12 +46,10 @@
     <label><input type="radio" name="theme" value="dark">{{ ui.icon('moon') }} Dark</label>
   </fieldset>
 </section>
-<section class="card section" aria-labelledby="account">
+<section class="card" aria-labelledby="account">
   <h2 id="account">{{ ui.icon('user') }}Account</h2>
   <p class="muted">Logged in as {{ user }}.</p>
-  <p><a href="/help">How to use the app</a></p>
   <form method="post" action="/logout">{{ csrf_input(request) }}<button class="secondary">{{ ui.icon('logout') }} Log out</button></form>
 </section>
-
 </div>
 {% endblock %}

@@ -202,7 +202,7 @@ def test_pause_and_resume_sending(logged_in, db):
 
     logged_in.post("/settings/pause", data={"csrf_token": logged_in.csrf})
     assert settings.get_bool(db, "sending_paused") is True
-    page = logged_in.get("/settings").text
+    page = logged_in.get("/settings/sending").text
     assert "Nothing goes out until you resume" in page and "Resume automatic sending" in page
     logged_in.post("/settings/pause", data={"csrf_token": logged_in.csrf})
     assert settings.get_bool(db, "sending_paused") is False
@@ -533,7 +533,7 @@ def test_today_warns_when_invites_wait_for_a_catalogue(logged_in, db, data):
     db.add(Message(customer=data["customer"], kind="reorder", run_date=clock.today(), status="queued"))
     db.commit()
     html = logged_in.get("/").text
-    assert "1 reorder invite is waiting for a catalogue" in html and 'href="/settings#after"' in html
+    assert "1 reorder invite is waiting for a catalogue" in html and 'href="/settings/after"' in html
 
 
 # ---------- Phase 6: promotions tab ----------

@@ -168,8 +168,8 @@ def test_webhook_is_off_when_the_channel_is(client, monkeypatch):
 
 def test_settings_page_shows_the_qr_and_saves_limits(sidecar, logged_in, db):
     sidecar.get("/status").mock(return_value=httpx.Response(200, json={"state": "qr", "qr_data_url": "data:image/png;base64,QQ==", "me": None}))
-    page = logged_in.get("/settings").text
-    assert "WhatsApp demo number" in page and "data:image/png;base64,QQ==" in page and "Scan to log in" in page
+    page = logged_in.get("/settings/channels").text
+    assert "WhatsApp demo phone" in page and "data:image/png;base64,QQ==" in page and "Scan to link" in page
     r = logged_in.post("/settings/waweb", data={"csrf_token": logged_in.csrf, "daily_cap": "500", "min_gap": "1", "max_gap": "2",
                                                  "known_only": "true", "allow": "98000 00009"})
     assert r.status_code == 303
