@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Your business · Settings{% endblock %}
+{% block content %}
+{% import "_ui.html" as ui with context %}
+{{ ui.back("/settings", "Settings") }}
+<div class="page-head"><div><h1>Your business</h1>
+  <p class="muted">Shown in every message, on bill summaries and on the pay page.</p></div></div>
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+{% set v = values if values is defined else {} %}
+
+<section class="card" aria-labelledby="biz-h">
+  <h2 id="biz-h">{{ ui.icon('home') }}Business details</h2>
+  <form method="post" action="/settings/business" class="stack">{{ csrf_input(request) }}
+    <div class="form-grid">
+      <div class="field">
+        <label for="biz-name">Business name</label>
+        <input id="biz-name" name="name" maxlength="80" required value="{{ v.get('name', biz.name) }}">
+      </div>
+      <div class="field">
+        <label for="biz-upi">UPI ID <span class="help">(where customers pay)</span></label>
+        <input id="biz-upi" name="upi_id" maxlength="120" autocomplete="off" spellcheck="false" placeholder="yourname@okaxis" value="{{ v.get('upi_id', biz.upi_id) }}">
+      </div>
+      <div class="field">
+        <label for="biz-phone">Phone <span class="help">(optional)</span></label>
+        <input id="biz-phone" name="phone" maxlength="20" inputmode="tel" value="{{ v.get('phone', biz.phone) }}">
+      </div>
+    </div>
+    <div class="field">
+      <label for="biz-address">Address <span class="help">(optional, printed on bill summaries)</span></label>
+      <textarea id="biz-address" name="address" rows="2" maxlength="300">{{ v.get('address', biz.address) }}</textarea>
+    </div>
+    <div><button>Save</button></div>
+  </form>
+</section>
+{% endblock %}

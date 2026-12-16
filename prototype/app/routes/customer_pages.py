@@ -19,7 +19,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app import channels, clock, config, payments, settings, ui
+from app import business, channels, clock, config, payments, settings, ui
 from app.db import get_db
 from app.models import (
     OPENING,
@@ -192,7 +192,7 @@ def customer_telegram(cid: int, request: Request, db: Session = Depends(get_db),
         ctx["qr"] = segno.make(link, error="l", micro=False).png_data_uri(scale=8, border=4, dark="black", light="white") if link else None
         if link:
             ctx["share_text"] = (f"Namaste {c.display_name}! Tap this link and press Start to get your bills and payment "
-                                 f"reminders from {config.BUSINESS_NAME} on Telegram: {link}")
+                                 f"reminders from {business.details(db).name} on Telegram: {link}")
     return render(request, "customer_telegram.html", ctx)
 
 

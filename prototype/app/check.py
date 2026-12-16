@@ -147,9 +147,9 @@ def run(client: httpx.Client | None = None) -> Report:
         report.add(WARN if not config.IS_PRODUCTION else FAIL,
                    "Automatic sending is off: set TICK_TOKEN (server) or LOCAL_SCHEDULER=true (this computer)")
     if config.BUSINESS_NAME == "ABC Frozen Foods":
-        report.add(WARN, "BUSINESS_NAME is still the example name")
+        report.add(WARN, "BUSINESS_NAME is still the example name (or set it on Settings -> Your business)")
     if not config.BUSINESS_UPI_ID or config.BUSINESS_UPI_ID == "abcfrozen@okaxis":
-        report.add(WARN, "BUSINESS_UPI_ID is empty or the example: bills will have no working UPI link or QR")
+        report.add(WARN, "BUSINESS_UPI_ID is empty or the example: set it here or on Settings -> Your business, or bills have no UPI link")
     check_whatsapp(report, client)
     check_demo_channels(report)
     return report

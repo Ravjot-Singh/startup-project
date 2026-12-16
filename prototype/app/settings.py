@@ -50,6 +50,11 @@ DEFAULTS: dict[str, Callable[[], str]] = {
     # and only to people who messaged that number first (or are listed below, as 91XXXXXXXXXX, comma separated).
     "waweb_known_only": lambda: "true",
     "waweb_allow_phones": lambda: "",
+    # The business's own details (Settings -> Your business); empty name/UPI ID = the environment's.
+    "business_name": lambda: config.BUSINESS_NAME,
+    "business_upi_id": lambda: config.BUSINESS_UPI_ID,
+    "business_phone": lambda: "",
+    "business_address": lambda: "",
 }
 
 

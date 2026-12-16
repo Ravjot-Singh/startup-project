@@ -9,6 +9,9 @@
 
 {% set w = ch.waweb if ch.waweb is defined else None %}
 <nav class="summary-grid" aria-label="Settings">
+  {% call ui.summary_card('/settings/business', 'home', 'Your business', badge=(None if biz.upi_id else ('warn', 'No UPI ID')), tone=('' if biz.upi_id else 'warn')) -%}
+    {{ biz.name }}{% if biz.upi_id %} · UPI {{ biz.upi_id }}{% endif %}
+  {%- endcall %}
   {% call ui.summary_card('/settings/sending', 'clock', 'Sending', badge=(('paused', 'Paused') if status.paused else ('ok', 'On')), tone=('warn' if status.paused else '')) -%}
     From {{ '%02d:00' % status.run_hour }} · only {{ status.window_start }}:00–{{ status.window_end }}:00 ·
     {% if status.test_mode %}<span class="badge dryrun">Nobody yet (test mode)</span>{% elif status.test_group is not none %}<span class="badge dryrun">Test group only</span>{% else %}<span class="badge ok">Everyone</span>{% endif %}

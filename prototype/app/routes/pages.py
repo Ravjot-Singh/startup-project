@@ -15,7 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 
-from app import bills, catalogue, channels, clock, config, payments, settings, ui
+from app import bills, business, catalogue, channels, clock, config, payments, settings, ui
 from app.dashboard import build_today, sending_status
 from app.db import get_db
 from app.importers.outstanding import ImportError_, import_customers, import_outstanding, normalize_phone
@@ -51,6 +51,7 @@ templates.env.filters.update(
 )
 templates.env.globals["config"] = config
 templates.env.globals["csrf_input"] = csrf_input
+templates.env.globals["current_business"] = business.current
 # Changes whenever a stylesheet or script changes, so browsers fetch the new files instead of stale cached copies.
 templates.env.globals["asset_v"] = hashlib.sha256(
     b"".join(f.read_bytes() for f in sorted(STATIC_DIR.glob("*.css")) + sorted(STATIC_DIR.glob("*.js")))).hexdigest()[:10]
@@ -473,7 +474,7 @@ def reply_handled(mid: int, request: Request, next: str = Form(""), db: Session 
 
 # ---------- settings ----------
 
-SETTINGS_PAGES = ("sending", "channels", "bills", "after", "promotions")
+SETTINGS_PAGES = ("business", "sending", "channels", "bills", "after", "promotions")
 
 
 @router.get("/settings", response_class=HTMLResponse)
@@ -488,10 +489,23 @@ def settings_section(section: str, request: Request, db: Session = Depends(get_d
     return render(request, f"settings_{section}.html", _settings_ctx(db, user))
 
 
+@router.post("/settings/business", response_class=HTMLResponse)
+def save_business(request: Request, name: str = Form(""), upi_id: str = Form(""), phone: str = Form(""),
+                  address: str = Form(""), db: Session = Depends(get_db), user: str = Depends(require_login)):
+    try:
+        business.save(db, name, upi_id, phone, address)
+    except business.BusinessError as e:
+        ctx = _settings_ctx(db, user) | {"error": str(e), "values": {"name": name, "upi_id": upi_id, "phone": phone, "address": address}}
+        return render(request, "settings_business.html", ctx, status_code=400)
+    flash(request, "Saved. Messages and bills use these details from now on.")
+    return redirect("/settings/business")
+
+
 def _settings_ctx(db: Session, user: str) -> dict:
     rules = db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None)).order_by(ReminderRule.offset_days)).all()
     last_import = db.scalar(select(ImportBatch).order_by(ImportBatch.id.desc()).limit(1))
     return {
+        "biz": business.details(db),
         "status": sending_status(db), "rules": rules, "last_import": last_import, "user": user,
         "auto_bills": settings.get_bool(db, "send_bills_automatically"),
         "thanks_on": settings.get_bool(db, "send_thank_you"), "reorder_on": settings.get_bool(db, "send_reorder_invites"),

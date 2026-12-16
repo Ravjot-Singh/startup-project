@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import config
+from app import business, config
 from app.db import SessionLocal, migrate
 from app.jobs import run_tick
 from app.routes import customer_pages, jobs, live, pages, promo_pages, webhooks
@@ -42,6 +42,7 @@ async def lifespan(app: FastAPI):
     migrate()
     with SessionLocal() as db:
         seed_rules(db)
+        business.details(db)  # pages show the saved business name from the first request
     scheduler = None
     if config.LOCAL_SCHEDULER:
         from apscheduler.schedulers.background import BackgroundScheduler

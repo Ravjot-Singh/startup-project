@@ -14,7 +14,7 @@ from statistics import median
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import config, settings, ui
+from app import business, config, settings, ui
 from app.models import (
     CANCELLED,
     KIND_REORDER,
@@ -111,7 +111,7 @@ def send(db: Session, provider: WhatsAppProvider, msg: Message, now: datetime) -
     customer: Customer = msg.customer
     if msg.kind == KIND_THANKS:
         amount = msg.amount_due if msg.amount_due and msg.amount_due > 0 else _last_payment(db, customer.id)
-        params = [customer.display_name, ui.inr(amount), config.BUSINESS_NAME]
+        params = [customer.display_name, ui.inr(amount), business.details(db).name]
         msg.template_name, msg.amount_due = THANKS_TEMPLATE, amount
         msg.message_preview = render(THANKS_TEMPLATE, params)
         return _record_result(db, msg, deliver(provider, customer, THANKS_TEMPLATE, params), now)
@@ -127,7 +127,7 @@ def send(db: Session, provider: WhatsAppProvider, msg: Message, now: datetime) -
         msg.status, msg.error = SKIPPED, "no catalogue uploaded (Settings)"
         db.commit()
         return "skipped"
-    params = [customer.display_name, config.BUSINESS_NAME]
+    params = [customer.display_name, business.details(db).name]
     msg.template_name = REORDER_TEMPLATE
     msg.message_preview = render(REORDER_TEMPLATE, params) + f"\n[Attached: {catalogue.filename}]"
     media = MediaFile(data=catalogue.data, mime=catalogue.content_type, filename=catalogue.filename)

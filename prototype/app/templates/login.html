@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   {% include "_head_theme.html" %}
-  <title>Log in · {{ config.BUSINESS_NAME }}</title>
+  <title>Log in · {{ current_business().name }}</title>
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/icon-192.png">
@@ -16,7 +16,7 @@
 <main class="login-wrap">
   <div class="card login">
     {{ ui.brand_mark('lg') }}
-    <h1>{{ config.BUSINESS_NAME }}</h1>
+    <h1>{{ current_business().name }}</h1>
     <p class="greeting">Namaste! Log in to see who owes what, and let the reminders go out on their own.</p>
     {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
     <form method="post" action="/login">{{ csrf_input(request) }}

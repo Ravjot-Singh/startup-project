@@ -15,7 +15,7 @@ from fpdf import FPDF
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import clock, config, storage, ui
+from app import business, clock, config, storage, ui
 from app.models import Invoice, StoredFile
 
 BILL_PDF = "bill_pdf"
@@ -38,11 +38,8 @@ def pdf_filename(invoice: Invoice) -> str:
     return "Bill-" + re.sub(r"[^A-Za-z0-9._-]+", "-", invoice.invoice_no).strip("-") + ".pdf"
 
 
-def upi_uri(amount: Decimal, note: str) -> str:
-    from urllib.parse import quote
-
-    return (f"upi://pay?pa={quote(config.BUSINESS_UPI_ID)}&pn={quote(config.BUSINESS_NAME)}"
-            f"&am={amount:.2f}&cu=INR&tn={quote(note)}")
+def upi_uri(amount: Decimal, note: str, biz: business.Business | None = None) -> str:
+    return business.upi_uri(biz or business.current(), amount, note)
 
 
 def _qr_image(text: str):
@@ -59,18 +56,22 @@ def generate_summary_pdf(invoice: Invoice, today: date | None = None) -> bytes:
     today = today or clock.today()
     c = invoice.customer
     balance = max(invoice.balance, Decimal(0))
+    biz = business.of(invoice)
     pdf = FPDF(format="A5")
     pdf.set_auto_page_break(False)
     pdf.set_title(_latin1(f"Bill {invoice.invoice_no}"))
-    pdf.set_author(_latin1(config.BUSINESS_NAME))
+    pdf.set_author(_latin1(biz.name))
     pdf.add_page()
     pdf.set_margins(14, 14, 14)
     pdf.set_xy(14, 14)
 
     pdf.set_font("Helvetica", "B", 17)
-    pdf.cell(0, 9, _latin1(config.BUSINESS_NAME), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 9, _latin1(biz.name), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 10)
     pdf.set_text_color(90, 96, 105)
+    for line in (biz.address, f"Phone {biz.phone}" if biz.phone else ""):
+        if line:
+            pdf.multi_cell(120, 5, _latin1(line), new_x="LMARGIN", new_y="NEXT")
     pdf.cell(0, 6, _latin1(f"Bill summary · {today.strftime('%d %b %Y')}"), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(5)
 
@@ -95,13 +96,13 @@ def generate_summary_pdf(invoice: Invoice, today: date | None = None) -> bytes:
     pdf.cell(0, 10, _latin1(f"Rs. {ui.inr(balance, decimals=True)}" if balance > 0 else "Nil - paid in full, thank you"),
              new_x="LMARGIN", new_y="NEXT")
 
-    if balance > 0 and config.BUSINESS_UPI_ID:
+    if balance > 0 and biz.upi_id:
         pdf.ln(4)
         pdf.set_font("Helvetica", "", 10)
         top = pdf.get_y()
-        pdf.multi_cell(70, 5.5, _latin1(f"Pay by UPI: scan the code, or pay to {config.BUSINESS_UPI_ID}"),
+        pdf.multi_cell(70, 5.5, _latin1(f"Pay by UPI: scan the code, or pay to {biz.upi_id}"),
                        align="L", new_x="LMARGIN", new_y="NEXT")
-        pdf.image(_qr_image(upi_uri(balance, f"Bill {invoice.invoice_no}")), x=88, y=top, w=42, h=42)
+        pdf.image(_qr_image(upi_uri(balance, f"Bill {invoice.invoice_no}", biz)), x=88, y=top, w=42, h=42)
 
     pdf.set_xy(14, 186)
     pdf.set_font("Helvetica", "", 8)

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   {% include "_head_theme.html" %}
-  <title>{% block title %}Today{% endblock %} · {{ config.BUSINESS_NAME }}</title>
+  <title>{% block title %}Today{% endblock %} · {{ current_business().name }}</title>
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/icon-192.png">
@@ -20,7 +20,7 @@
    else 'promotions' if path.startswith(('/promotions', '/products', '/catalogues', '/leads')) else 'settings' %}
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="/">{{ ui.brand_mark() }}<span>{{ config.BUSINESS_NAME }}</span></a>
+    <a class="brand" href="/">{{ ui.brand_mark() }}<span>{{ current_business().name }}</span></a>
     <nav class="nav" aria-label="Main">
       {% for key, href, label, icon in [('today', '/', 'Today', 'home'), ('customers', '/customers', 'Customers', 'users'),
                                         ('messages', '/messages', 'Messages', 'chat'), ('promotions', '/promotions', 'Promotions', 'megaphone'),

@@ -49,6 +49,9 @@ def no_real_channels(monkeypatch):
 
 @pytest.fixture
 def db():
+    from app import business
+
+    business.reset()  # no business details left over from another test's database
     engine = _engine()
     init_db(engine)
     session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)()

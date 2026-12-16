@@ -14,7 +14,7 @@ import threading
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import clock, config
+from app import business, clock, config
 from app.channels.telegram import TelegramChannel, TelegramError, find_by_link_code
 from app.models import Customer
 
@@ -34,7 +34,7 @@ def _link(db: Session, channel: TelegramChannel | None, chat_id: str, code: str)
     customer = find_by_link_code(db, code)
     if customer is None:
         log.info("Telegram: /start with %s", "an unknown code" if code else "no code")
-        _reply(channel, chat_id, f"Hello! To get your bills and reminders from {config.BUSINESS_NAME} here, "
+        _reply(channel, chat_id, f"Hello! To get your bills and reminders from {business.details(db).name} here, "
                                  "please open the link they shared with you, or send /start followed by the code "
                                  "shown under it.")
         return
@@ -43,7 +43,7 @@ def _link(db: Session, channel: TelegramChannel | None, chat_id: str, code: str)
     customer.telegram_chat_id, customer.telegram_linked_at = chat_id, clock.now()
     db.commit()
     log.info("Telegram connected for customer %s", customer.id)
-    _reply(channel, chat_id, f"Connected! {config.BUSINESS_NAME} will send your bills and payment reminders here "
+    _reply(channel, chat_id, f"Connected! {business.details(db).name} will send your bills and payment reminders here "
                              f"({customer.display_name}). Reply STOP at any time to stop these messages.")
 
 

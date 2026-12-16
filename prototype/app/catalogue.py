@@ -15,7 +15,7 @@ from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import clock, config, settings, storage, ui
+from app import business, clock, config, settings, storage, ui
 from app.models import Campaign, Product, StoredFile
 
 CATALOGUE = "catalogue"
@@ -64,14 +64,15 @@ def build_catalogue_pdf(db: Session, today: date | None = None) -> bytes:
     pdf = FPDF(format="A4")
     pdf.set_auto_page_break(False)
     pdf.set_margins(margin, 12, margin)
-    pdf.set_title(_latin1(f"{config.BUSINESS_NAME} catalogue"))
+    biz_name = business.details(db).name
+    pdf.set_title(_latin1(f"{biz_name} catalogue"))
 
     def new_page():
         pdf.add_page()
         pdf.set_xy(margin, 12)
         pdf.set_font("Helvetica", "B", 18)
         pdf.set_text_color(31, 41, 51)
-        pdf.cell(0, 9, _latin1(config.BUSINESS_NAME), new_x="LMARGIN", new_y="NEXT")
+        pdf.cell(0, 9, _latin1(biz_name), new_x="LMARGIN", new_y="NEXT")
         pdf.set_font("Helvetica", "", 10)
         pdf.set_text_color(90, 96, 105)
         pdf.cell(0, 6, _latin1(f"Product catalogue · {today.strftime('%B %Y')}"), new_x="LMARGIN", new_y="NEXT")

@@ -16,12 +16,11 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from urllib.parse import quote
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app import bills, clock, config, settings, ui
+from app import bills, business, clock, config, settings, ui
 from app.models import (
     CANCELLED,
     FAILED,
@@ -77,13 +76,8 @@ def fmt_amount(value: Decimal) -> str:
     return ui.inr(value)
 
 
-def upi_link(amount: Decimal, note: str) -> str:
-    if not config.BUSINESS_UPI_ID:
-        return "contact us for payment details"
-    return (
-        f"upi://pay?pa={quote(config.BUSINESS_UPI_ID)}&pn={quote(config.BUSINESS_NAME)}"
-        f"&am={amount:.2f}&cu=INR&tn={quote(note)}"
-    )
+def upi_link(amount: Decimal, note: str, biz: business.Business | None = None) -> str:
+    return business.upi_uri(biz or business.current(), amount, note) or "contact us for payment details"
 
 
 @dataclass
@@ -112,14 +106,15 @@ def message_content(customer: Customer, invoices: list[Invoice], today: date,
     nos = ", ".join(i.invoice_no for i in focus[:MAX_INVOICES_IN_MESSAGE])
     if len(focus) > MAX_INVOICES_IN_MESSAGE:
         nos += f" +{len(focus) - MAX_INVOICES_IN_MESSAGE} more"
+    biz = business.of(customer)
     params = [
         customer.display_name,
-        config.BUSINESS_NAME,
+        biz.name,
         fmt_amount(focus_amount),
         fmt_amount(total),
         nos,
         (quote_date or focus[0].due_date).strftime("%d-%b-%Y"),
-        upi_link(focus_amount, f"Dues {customer.code or customer.id}"),
+        upi_link(focus_amount, f"Dues {customer.code or customer.id}", biz),
     ]
     return Content(invoices=unpaid, focus=focus, focus_amount=focus_amount, total=total, params=params)
 
@@ -346,15 +341,16 @@ def _record_result(db: Session, msg: Message, result, now: datetime) -> str:
 
 def bill_params(inv: Invoice) -> list[str]:
     balance = max(inv.balance, Decimal(0))
+    biz = business.of(inv)
     return [
         inv.customer.display_name,
-        config.BUSINESS_NAME,
+        biz.name,
         inv.invoice_no,
         inv.invoice_date.strftime("%d-%b-%Y"),
         fmt_amount(inv.amount),
         fmt_amount(balance),
         inv.due_date.strftime("%d-%b-%Y"),
-        upi_link(balance, f"Bill {inv.invoice_no}") if balance > 0 else "nothing due, thank you",
+        upi_link(balance, f"Bill {inv.invoice_no}", biz) if balance > 0 else "nothing due, thank you",
     ]
 
 

@@ -94,9 +94,9 @@ def _promotion_page(request: Request, db: Session, c: Campaign, error: str | Non
     aud = promotions.campaign_audience(db, c)
     sample = aud.recipients[0].display_name if aud.recipients else "Sharma General Store"
     template = CATALOGUE_PROMO_TEMPLATE if c.content == CONTENT_CATALOGUE else OFFER_TEMPLATE
-    from app import config
+    from app import business
 
-    preview = render_template(template, [sample, config.BUSINESS_NAME, c.message_line or "Have a look at what's new."])
+    preview = render_template(template, [sample, business.details(db).name, c.message_line or "Have a look at what's new."])
     file_id = c.catalogue_file_id if c.content == CONTENT_CATALOGUE else c.image_file_id
     return render(request, "promotion.html", {
         "c": c, "aud": aud, "cost": promotions.estimate_cost(db, aud.count if c.status == DRAFT else c.queued_count),

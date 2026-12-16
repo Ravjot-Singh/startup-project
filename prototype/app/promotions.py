@@ -16,7 +16,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import clock, config, settings, storage
+from app import business, clock, config, settings, storage
 from app.models import (
     CAMPAIGN_CANCELLED,
     CANCELLED,
@@ -225,7 +225,7 @@ def send(db: Session, provider: WhatsAppProvider, msg: Message, now: datetime) -
         db.commit()
         return "cancelled"
     template = CATALOGUE_PROMO_TEMPLATE if c.content == CONTENT_CATALOGUE else OFFER_TEMPLATE
-    params = [msg.customer.display_name, config.BUSINESS_NAME, c.message_line or "Have a look at what's new."]
+    params = [msg.customer.display_name, business.of(msg).name, c.message_line or "Have a look at what's new."]
     msg.template_name = template
     msg.message_preview = render(template, params) + f"\n[Attached: {f.filename}]"
     result = deliver(provider, msg.customer, template, params,
