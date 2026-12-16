@@ -1,0 +1,33 @@
+{% extends "_pay_layout.html" %}
+{% block title %}Pay ₹{{ link.amount | inr }}{% endblock %}
+{% block head %}{% if redirect is defined %}<meta http-equiv="refresh" content="0; url={{ redirect }}">{% endif %}{% endblock %}
+{% block body %}
+{% if redirect is defined %}
+  <h1>Opening the payment page…</h1>
+  <p><a class="btn" href="{{ redirect }}">Pay ₹{{ link.amount | inr }}</a></p>
+{% elif closed %}
+  <h1>This link has closed</h1>
+  <p class="greeting">Please ask {{ biz.name }} for a new one{% if biz.phone %} on {{ biz.phone }}{% endif %}.</p>
+{% else %}
+  <h1 class="pay-amount">₹{{ link.amount | inr }}</h1>
+  <p class="greeting">{{ customer.display_name }} · {{ link.note }}</p>
+  {% if uri %}
+  <a class="btn pay-open" href="{{ uri }}">{{ ui.icon('wallet') }} Open UPI app to pay</a>
+  <p class="muted small">On a phone this opens Google Pay, PhonePe, Paytm or your bank's app with the amount filled in.</p>
+  <img class="qr pay-qr" src="{{ qr }}" alt="UPI QR code to pay ₹{{ link.amount | inr }} to {{ biz.name }}" width="220" height="220">
+  <p class="muted small">Or scan this code with any UPI app.</p>
+  <div class="pay-upi">
+    <span class="muted small">UPI ID</span>
+    <code id="upi-id">{{ biz.upi_id }}</code>
+    <button type="button" class="quiet" data-copy="{{ biz.upi_id }}">{{ ui.icon('copy') }} Copy</button>
+  </div>
+  <script>
+    document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy); b.lastChild.textContent = ' Copied' } catch (e) {}
+    }))
+  </script>
+  {% else %}
+  <p class="greeting">Please contact {{ biz.name }}{% if biz.phone %} on {{ biz.phone }}{% endif %} to pay.</p>
+  {% endif %}
+{% endif %}
+{% endblock %}

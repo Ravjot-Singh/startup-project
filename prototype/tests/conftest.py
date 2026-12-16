@@ -45,6 +45,9 @@ def no_real_channels(monkeypatch):
     monkeypatch.setattr(config, "WAWEB_ENABLED", False)
     monkeypatch.setattr(config, "WAWEB_URL", "http://127.0.0.1:8100")
     monkeypatch.setattr(config, "TELEGRAM_BOT_TOKEN", "")
+    monkeypatch.setattr(config, "RAZORPAY_KEY_ID", "")
+    monkeypatch.setattr(config, "RAZORPAY_KEY_SECRET", "")
+    monkeypatch.setattr(config, "RAZORPAY_WEBHOOK_SECRET", "")
 
 
 @pytest.fixture

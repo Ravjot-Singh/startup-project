@@ -32,4 +32,27 @@
     <div><button>Save</button></div>
   </form>
 </section>
+
+<section class="card section" aria-labelledby="links-h" id="links">
+  <div class="card-head">
+    <h2 id="links-h">{{ ui.icon('link') }}Pay links</h2>
+    {% if razorpay %}<span class="badge ok">Razorpay test mode</span>{% else %}<span class="badge info">UPI page</span>{% endif %}
+  </div>
+  {% if razorpay %}
+  <p>Every reminder, bill and receipt carries a Razorpay pay link. When a customer pays through it, the payment is
+    recorded on their bills by itself, within a minute. This is <strong>test mode</strong>: no real money moves.</p>
+  {% else %}
+  <p>Every reminder and bill carries a link to a page with the amount, a UPI QR code and an “Open UPI app” button
+    {% if biz.upi_id %}to <strong>{{ biz.upi_id }}</strong>{% else %}(set your UPI ID above first){% endif %}. The money goes
+    straight to your bank, so record those payments yourself.</p>
+  <p class="muted small">To have payments recorded by themselves, add Razorpay <strong>test</strong> keys to the app's settings
+    file (see the help page).{% if razorpay_live_key %} <strong>A live Razorpay key is set: it is not used.</strong> Only test keys
+    (rzp_test_…) work for now.{% endif %}</p>
+  {% endif %}
+  <form method="post" action="/settings/link-receipts">{{ csrf_input(request) }}
+    <p class="muted small">{{ 'A “we received your payment” message goes out when someone pays through a pay link.' if link_receipts
+      else 'No message goes out when someone pays through a pay link.' }}</p>
+    <button class="secondary">{{ 'Stop sending receipts for link payments' if link_receipts else 'Send a receipt for link payments' }}</button>
+  </form>
+</section>
 {% endblock %}

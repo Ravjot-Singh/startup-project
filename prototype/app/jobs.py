@@ -60,6 +60,18 @@ def _run_tick(db: Session, provider: WhatsAppProvider, now: datetime) -> dict:
 
         result["waweb"] = waweb.status(timeout=8).get("state")
 
+    if config.razorpay_on():
+        # payments made through pay links are recorded even while sending is paused
+        from app import paylinks
+
+        try:
+            got = paylinks.check_open(db, now=now)
+            if got:
+                result["paid_by_link"] = str(got)
+        except Exception:
+            db.rollback()
+            log.exception("Checking pay links failed")
+
     if settings.get_bool(db, "sending_paused"):
         result["reminders"] = "paused"
         return result

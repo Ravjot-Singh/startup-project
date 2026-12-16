@@ -1,0 +1,16 @@
+{% extends "_pay_layout.html" %}
+{% block title %}{{ 'Thank you' if paid else 'Payment' }}{% endblock %}
+{% block body %}
+{% if paid %}
+  <h1>Thank you!</h1>
+  <p class="greeting">Your payment of ₹{{ link.amount_paid | inr }} has reached {{ biz.name }}. Your account is updated.</p>
+{% elif link %}
+  <h1>Payment not finished</h1>
+  <p class="greeting">Nothing was taken. You can try again from the link in your message.</p>
+  <p><a class="btn" href="{{ link.url }}">Try again</a></p>
+{% else %}
+  <h1>Thank you</h1>
+  <p class="greeting">If you paid, {{ biz.name }} will see it shortly.</p>
+{% endif %}
+{% endblock %}
+{% block foot %}Payments handled by Razorpay (test mode){% endblock %}

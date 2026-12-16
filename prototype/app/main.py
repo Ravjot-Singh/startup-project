@@ -10,7 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app import business, config
 from app.db import SessionLocal, migrate
 from app.jobs import run_tick
-from app.routes import customer_pages, jobs, live, pages, promo_pages, webhooks
+from app.routes import customer_pages, jobs, live, pages, pay_pages, promo_pages, webhooks
 from app.seed import seed_rules
 from app.whatsapp.provider import get_provider
 
@@ -93,4 +93,5 @@ app.include_router(webhooks.router)
 app.include_router(pages.router)
 app.include_router(customer_pages.router)
 app.include_router(promo_pages.router)
+app.include_router(pay_pages.router)
 app.include_router(live.router)

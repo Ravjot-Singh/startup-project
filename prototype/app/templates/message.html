@@ -70,6 +70,12 @@
     {% if m.amount_override %}{{ ui.fact('Asks for', '₹' ~ (m.amount_override | inr)) }}{% endif %}
     {% if m.date_override %}{{ ui.fact('Date in the message', m.date_override | when(today)) }}{% endif %}
     {% if m.invoice_nos %}{{ ui.fact('Bills', m.invoice_nos | replace(',', ', ')) }}{% endif %}
+    {% for link in links %}
+    {% call ui.fact('Pay link') %}<a href="{{ link.url }}" target="_blank" rel="noopener">{{ link.url }}</a> ·
+      {% if link.status == 'paid' %}<span class="badge ok">Paid ₹{{ link.amount_paid | inr }}{% if link.paid_at %} {{ link.paid_at | when(today) }}{% endif %}</span>
+      {% elif link.provider == 'upi' %}<span class="muted">UPI page (record payments by hand)</span>
+      {% else %}<span class="muted">Not paid yet</span>{% endif %}{% endcall %}
+    {% endfor %}
     {% if m.note %}{{ ui.fact('Your note', m.note) }}{% endif %}
     {% if m.attempts %}{{ ui.fact('Tries', m.attempts) }}{% endif %}
     {% if m.error %}{{ ui.fact('Why not sent' if not m.is_sent else 'Note', m.error) }}{% endif %}

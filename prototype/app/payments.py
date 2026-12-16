@@ -138,6 +138,7 @@ def record_payment(
     mode: str = "cash",
     note: str | None = None,
     allocations: dict[int, Decimal | None] | None = None,
+    commit: bool = True,
 ) -> Receipt:
     """Money received by the owner, split across the bills they chose. The rest becomes credit."""
     if amount is None or amount <= 0:
@@ -152,7 +153,8 @@ def record_payment(
     db.add(receipt)
     _allocate(db, receipt, customer, allocs)
     record_fully_paid(db, before, [customer.id], {customer.id: amount})
-    db.commit()
+    if commit:
+        db.commit()
     return receipt
 
 

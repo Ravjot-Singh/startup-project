@@ -73,7 +73,7 @@
 </div>
 
 <div class="col-side">
-<section class="card" aria-labelledby="received">
+<section class="card" aria-labelledby="received" id="live-received" data-live>
   <h2 id="received">{{ ui.icon('check-circle') }}Received</h2>
   {% if receipts %}
   <ul class="list">
@@ -87,6 +87,7 @@
           {%- if r.unallocated > 0 %} · ₹{{ r.unallocated | inr }} credit{% endif %}
           {%- if r.note %} · {{ r.note }}{% endif %}
         </div>
+        {% if (r.note or '').startswith('Paid by pay link') %}<span class="badge ok">{{ ui.icon('link') }} Pay link</span>{% endif %}
       </div>
       {% if r.source == 'manual' %}
       <details class="end">
@@ -101,6 +102,32 @@
   </ul>
   {% else %}
   {{ ui.empty('clear', 'No payments recorded yet.') }}
+  {% endif %}
+</section>
+
+<section class="card section" aria-labelledby="links-h" id="live-links" data-live>
+  <h2 id="links-h">{{ ui.icon('link') }}Pay links sent</h2>
+  {% if links %}
+  <ul class="list">
+    {% for link in links %}
+    <li>
+      <div class="grow">
+        <div class="title">₹{{ link.amount | inr }} · {{ link.created_at | when(today) }}</div>
+        <div class="muted small line-1"><a href="{{ link.url }}" target="_blank" rel="noopener">{{ link.url }}</a></div>
+      </div>
+      <span class="badge end {{ {'paid':'ok','partially_paid':'pending','expired':'skipped','cancelled':'skipped'}.get(link.status, 'info') }}">
+        {{ {'paid':'Paid','partially_paid':'Part paid','expired':'Expired','cancelled':'Cancelled'}.get(link.status, 'UPI page' if link.provider == 'upi' else 'Not paid yet') }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted small">Each reminder and bill carries a pay link. They appear here once sent.</p>
+  {% endif %}
+  {% if razorpay %}
+  <p class="muted small">Payments through these links are recorded by themselves (Razorpay test mode).</p>
+  <form method="post" action="/customers/{{ c.id }}/payments/check">{{ csrf_input(request) }}
+    <button class="secondary">{{ ui.icon('check') }} Check payments now</button>
+  </form>
   {% endif %}
 </section>
 </div>

@@ -5,7 +5,8 @@ from decimal import Decimal
 
 from app import business, clock, config
 from app.models import Customer, Invoice
-from app.reminders.engine import bill_params, message_content
+from app.reminders.engine import PAY_LINK_LATER, bill_params, message_content, send_now
+from app.whatsapp.provider import get_provider
 
 
 def post(client, url, **fields):
@@ -30,16 +31,16 @@ def test_saved_details_are_used_in_messages_and_bills(db):
     c = _customer(db)
     business.save(db, "Gupta Traders", "gupta@ybl", "98765 43210", "Shop 4, Model Town")
     content = message_content(c, list(c.invoices), clock.today())
-    assert content.params[1] == "Gupta Traders"
-    assert "pa=gupta%40ybl" in content.params[6] and "pn=Gupta%20Traders" in content.params[6]
-    params = bill_params(c.invoices[0])
-    assert params[1] == "Gupta Traders" and "pa=gupta%40ybl" in params[7]
+    assert content.params[1] == "Gupta Traders" and content.params[6] == PAY_LINK_LATER  # the link is made on sending
+    assert bill_params(c.invoices[0])[1] == "Gupta Traders"
+    msg = send_now(db, get_provider(db), c)
+    assert "Gupta Traders" in msg.message_preview and f"{config.APP_URL}/pay/" in msg.message_preview
 
 
 def test_without_a_upi_id_the_message_says_to_contact(db):
     c = _customer(db)
     business.save(db, "Gupta Traders", "", "", "")
-    assert message_content(c, list(c.invoices), clock.today()).params[6] == "contact us for payment details"
+    assert "contact us for payment details" in send_now(db, get_provider(db), c).message_preview
 
 
 def test_upi_id_must_look_like_one(db):

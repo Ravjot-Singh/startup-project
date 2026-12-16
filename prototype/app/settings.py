@@ -55,6 +55,8 @@ DEFAULTS: dict[str, Callable[[], str]] = {
     "business_upi_id": lambda: config.BUSINESS_UPI_ID,
     "business_phone": lambda: "",
     "business_address": lambda: "",
+    # Send a "we received your payment" message when someone pays through a pay link (nobody is there to ask).
+    "receipt_for_link_payments": lambda: "false",
 }
 
 

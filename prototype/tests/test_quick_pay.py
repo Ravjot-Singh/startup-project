@@ -70,7 +70,7 @@ def test_receipt_text_with_and_without_a_balance(db):
     business.save(db, "Gupta Traders", "gupta@ybl", "", "")
     params = receipt_params(db, c, Decimal(200), date(2026, 12, 1))
     assert params[:4] == ["Verma Dairy", "Gupta Traders", "200", "01-Dec-2026"]
-    assert params[4].startswith("Balance still due: Rs. 1,500. Pay via UPI: upi://pay?pa=gupta%40ybl")
+    assert params[4] == "Balance still due: Rs. 1,500. Pay via UPI: (a pay link, made when it is sent)"
     payments.record_payment(db, c, Decimal(1500), date(2026, 12, 1), "cash", None, {old.id: Decimal(1000), new.id: Decimal(500)})
     assert receipt_params(db, c, Decimal(1500), date(2026, 12, 1))[4] == "Nothing more is due."
 

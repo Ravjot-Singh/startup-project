@@ -29,6 +29,7 @@
   const ON = { telegram: 'on Telegram', waweb: 'on WhatsApp (demo number)', meta: 'on WhatsApp', dryrun: '(test mode)' }
   function describe(e) {
     if (e.kind === 'reply') return [`${e.customer} replied on ${e.channel_label}: “${e.text}”`, 'reply']
+    if (e.kind === 'payment') return [`₹${e.amount} received from ${e.customer} by pay link`, 'ok']
     const on = ON[e.channel] || ''
     switch (e.status) {
       case 'sending': return [`Sending to ${e.customer} ${on}…`, 'info']

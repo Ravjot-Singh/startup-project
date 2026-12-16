@@ -77,8 +77,19 @@ def fmt_amount(value: Decimal) -> str:
     return ui.inr(value)
 
 
-def upi_link(amount: Decimal, note: str, biz: business.Business | None = None) -> str:
-    return business.upi_uri(biz or business.current(), amount, note) or "contact us for payment details"
+# What a preview shows where the pay link goes: the real link is made only when the message is sent
+PAY_LINK_LATER = "(a pay link, made when it is sent)"
+
+
+def _preview_pay(amount: Decimal, note: str) -> str:
+    return PAY_LINK_LATER
+
+
+def _sending_pay(db: Session, customer: Customer, msg: Message):
+    """The 'Pay via UPI' text for a message going out now: a Razorpay or own-page link (app/paylinks.py)."""
+    from app import paylinks
+
+    return lambda amount, note: paylinks.text_for(db, customer, amount, note, msg)
 
 
 @dataclass
@@ -91,7 +102,7 @@ class Content:
 
 
 def message_content(customer: Customer, invoices: list[Invoice], today: date,
-                    amount: Decimal | None = None, quote_date: date | None = None) -> Content | None:
+                    amount: Decimal | None = None, quote_date: date | None = None, pay=_preview_pay) -> Content | None:
     """Template parameters ({{1}}..{{7}}, see app/whatsapp/templates.py), or None if nothing is owed.
     `amount` and `quote_date` are the owner's changes to one message: the amount it asks for ({{3}}, also
     in the UPI link) and the date it quotes ({{6}}). The wording stays the approved template's."""
@@ -115,7 +126,7 @@ def message_content(customer: Customer, invoices: list[Invoice], today: date,
         fmt_amount(total),
         nos,
         (quote_date or focus[0].due_date).strftime("%d-%b-%Y"),
-        upi_link(focus_amount, f"Dues {customer.code or customer.id}", biz),
+        pay(focus_amount, f"Dues {customer.code or customer.id}"),
     ]
     return Content(invoices=unpaid, focus=focus, focus_amount=focus_amount, total=total, params=params)
 
@@ -306,7 +317,8 @@ def send_one(db: Session, provider: WhatsAppProvider, msg: Message, now: datetim
 
         return promotions.send(db, provider, msg, now)
     invoices = unpaid_by_customer(db, [customer.id]).get(customer.id, [])
-    content = message_content(customer, invoices, today, msg.amount_override, msg.date_override)
+    content = message_content(customer, invoices, today, msg.amount_override, msg.date_override,
+                              pay=_sending_pay(db, customer, msg))
     if content is None:
         msg.status, msg.error = CANCELLED, "Nothing owed any more"
         db.commit()
@@ -342,7 +354,7 @@ def _record_result(db: Session, msg: Message, result, now: datetime) -> str:
     return outcome
 
 
-def bill_params(inv: Invoice) -> list[str]:
+def bill_params(inv: Invoice, pay=_preview_pay) -> list[str]:
     balance = max(inv.balance, Decimal(0))
     biz = business.of(inv)
     return [
@@ -353,7 +365,7 @@ def bill_params(inv: Invoice) -> list[str]:
         fmt_amount(inv.amount),
         fmt_amount(balance),
         inv.due_date.strftime("%d-%b-%Y"),
-        upi_link(balance, f"Bill {inv.invoice_no}", biz) if balance > 0 else "nothing due, thank you",
+        pay(balance, f"Bill {inv.invoice_no}") if balance > 0 else "nothing due, thank you",
     ]
 
 
@@ -368,7 +380,7 @@ def _send_bill(db: Session, provider: WhatsAppProvider, msg: Message, now: datet
         db.commit()
         return "cancelled"
     pdf = bills.bill_pdf(db, inv)
-    params = bill_params(inv)
+    params = bill_params(inv, pay=_sending_pay(db, msg.customer, msg))
     msg.template_name = BILL_TEMPLATE
     msg.invoice_nos = inv.invoice_no
     msg.amount_due = max(inv.balance, Decimal(0))
@@ -378,17 +390,18 @@ def _send_bill(db: Session, provider: WhatsAppProvider, msg: Message, now: datet
     return _record_result(db, msg, result, now)
 
 
-def receipt_params(db: Session, customer: Customer, amount: Decimal, received_on: date) -> list[str]:
+def receipt_params(db: Session, customer: Customer, amount: Decimal, received_on: date, pay=_preview_pay) -> list[str]:
     """{{1}}..{{5}} of the payment receipt: who, business, amount, date, and what is left to pay."""
     biz = business.details(db)
     left = sum((i.balance for i in unpaid_by_customer(db, [customer.id]).get(customer.id, [])), Decimal(0))
     rest = (f"Balance still due: Rs. {fmt_amount(left)}. Pay via UPI: "
-            f"{upi_link(left, f'Dues {customer.code or customer.id}', biz)}") if left > 0 else "Nothing more is due."
+            f"{pay(left, f'Dues {customer.code or customer.id}')}") if left > 0 else "Nothing more is due."
     return [customer.display_name, biz.name, fmt_amount(amount), received_on.strftime("%d-%b-%Y"), rest]
 
 
 def _send_receipt(db: Session, provider: WhatsAppProvider, msg: Message, now: datetime) -> str:
-    params = receipt_params(db, msg.customer, msg.amount_override or Decimal(0), msg.date_override or now.date())
+    params = receipt_params(db, msg.customer, msg.amount_override or Decimal(0), msg.date_override or now.date(),
+                            pay=_sending_pay(db, msg.customer, msg))
     msg.template_name = RECEIPT_TEMPLATE
     msg.amount_due = msg.amount_override
     msg.message_preview = render(RECEIPT_TEMPLATE, params)

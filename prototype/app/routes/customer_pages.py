@@ -22,7 +22,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app import business, channels, clock, config, entry, payments, settings, ui
+from app import business, channels, clock, config, entry, paylinks, payments, settings, ui
 from app.db import get_db
 from app.models import (
     OPENING,
@@ -34,6 +34,7 @@ from app.models import (
     Invoice,
     Message,
     Payment,
+    PayLink,
     Receipt,
     ReminderRule,
     ReminderStep,
@@ -109,6 +110,14 @@ def customer_page(request: Request, db: Session, c: Customer, page: str = "hub",
         ctx["removable"] = {i.id for i in ctx["invoices"] if entry.can_remove(db, i)}
     if page in ("bills", "payments"):
         ctx["modes"] = list(payments.MODES.items())
+    if page == "payments":
+        if config.razorpay_on():
+            try:
+                paylinks.check_open(db, c.id)  # anything paid through a link shows up as soon as the page opens
+            except Exception:
+                db.rollback()
+        ctx["links"] = db.scalars(select(PayLink).where(PayLink.customer_id == c.id).order_by(PayLink.id.desc()).limit(10)).all()
+        ctx["razorpay"] = config.razorpay_on()
     if page in ("hub", "payments"):
         ctx["receipts"] = db.scalars(
             select(Receipt).options(selectinload(Receipt.payments).joinedload(Payment.invoice))
@@ -220,7 +229,9 @@ def _message_ctx(db: Session, m: Message) -> dict:
     now = clock.now()
     c = m.customer
     sched = m.scheduled_for or now
-    return {"m": m, "c": c, "text": engine.preview(db, m, now), "reach": reach(db, c),
+    sent_text = m.message_preview or ""
+    links = [link for link in db.scalars(select(PayLink).where(PayLink.customer_id == c.id)) if link.url in sent_text]
+    return {"m": m, "c": c, "text": engine.preview(db, m, now), "reach": reach(db, c), "links": links,
             "editable": m.status == QUEUED, "data_editable": m.status == QUEUED and m.kind in engine.REMINDER_KINDS,
             "values": {"on": sched.date().isoformat(), "at": sched.strftime("%H:%M"), "channel": m.channel_choice or "auto",
                        "amount": ui.inr(m.amount_override) if m.amount_override else "",
@@ -395,6 +406,19 @@ def _receipt_note(db: Session, receipt: Receipt) -> str:
     if msg.is_sent or msg.status == "sending":
         return "Receipt sent to the customer."
     return f"The receipt wasn't sent ({msg.error or 'try again later'})."
+
+
+@router.post("/customers/{cid:int}/payments/check")
+def payments_check(cid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    c = _customer(db, cid)
+    try:
+        got = paylinks.check_open(db, c.id)
+    except Exception as e:  # noqa: BLE001 (shown to the owner)
+        db.rollback()
+        flash(request, f"Couldn't check just now: {e}", "warn")
+    else:
+        flash(request, f"₹{ui.inr(got)} came in through pay links." if got else "Nothing new paid through pay links yet.")
+    return redirect(f"/customers/{cid}/payments")
 
 
 @router.post("/invoices/{iid:int}/remove")

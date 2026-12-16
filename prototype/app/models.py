@@ -398,3 +398,35 @@ class Campaign(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
     messages: Mapped[list[Message]] = relationship(back_populates="campaign")
+
+
+# Pay link providers and states (Razorpay's own state names, so they can be stored as they come)
+PAYLINK_RAZORPAY = "razorpay"  # a Razorpay Payment Link (test mode only): payments are recorded on their own
+PAYLINK_UPI = "upi"            # the app's own /pay/<token> page: QR and "open UPI app" to the business's UPI ID
+LINK_CREATED, LINK_PARTIAL, LINK_PAID, LINK_EXPIRED, LINK_CANCELLED = "created", "partially_paid", "paid", "expired", "cancelled"
+LINK_OPEN_STATES = (LINK_CREATED, LINK_PARTIAL)
+
+
+class PayLink(Base):
+    """A link a customer taps to pay, put into a message as its "Pay via UPI" part."""
+
+    __tablename__ = "pay_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
+    message_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id"))  # the message it was first sent in
+    provider: Mapped[str] = mapped_column(String(10))
+    external_id: Mapped[str | None] = mapped_column(String(40), unique=True)  # Razorpay's plink_...
+    token: Mapped[str] = mapped_column(String(32), unique=True)  # /pay/<token>, and the link's reference_id
+    url: Mapped[str] = mapped_column(String(300))
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    note: Mapped[str] = mapped_column(String(100), default="")
+    status: Mapped[str] = mapped_column(String(20), default=LINK_CREATED, index=True)
+    amount_paid: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))      # what Razorpay says
+    amount_recorded: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))  # what we have recorded
+    payment_ids: Mapped[str] = mapped_column(String(500), default="")  # Razorpay pay_... ids recorded, comma separated
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    customer: Mapped[Customer] = relationship()

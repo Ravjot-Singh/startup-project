@@ -510,6 +510,8 @@ def _settings_ctx(db: Session, user: str) -> dict:
     last_import = db.scalar(select(ImportBatch).order_by(ImportBatch.id.desc()).limit(1))
     return {
         "biz": business.details(db),
+        "razorpay": config.razorpay_on(), "razorpay_live_key": config.RAZORPAY_KEY_ID.startswith("rzp_live_"),
+        "link_receipts": settings.get_bool(db, "receipt_for_link_payments"),
         "status": sending_status(db), "rules": rules, "last_import": last_import, "user": user,
         "auto_bills": settings.get_bool(db, "send_bills_automatically"),
         "thanks_on": settings.get_bool(db, "send_thank_you"), "reorder_on": settings.get_bool(db, "send_reorder_invites"),
@@ -663,6 +665,14 @@ def remove_catalogue(request: Request, db: Session = Depends(get_db), user: str 
 def view_catalogue(db: Session = Depends(get_db), user: str = Depends(require_login)):
     f = followups.current_catalogue(db) or _404()
     return Response(f.data, media_type=f.content_type, headers={"Content-Disposition": f'inline; filename="{f.filename}"'})
+
+
+@router.post("/settings/link-receipts")
+def toggle_link_receipts(request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    on = not settings.get_bool(db, "receipt_for_link_payments")
+    settings.set_value(db, "receipt_for_link_payments", on)
+    flash(request, "A receipt now goes out when someone pays by pay link." if on else "No receipt for pay-link payments.")
+    return redirect("/settings/business#links")
 
 
 @router.post("/settings/pause")

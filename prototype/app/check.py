@@ -150,6 +150,12 @@ def run(client: httpx.Client | None = None) -> Report:
         report.add(WARN, "BUSINESS_NAME is still the example name (or set it on Settings -> Your business)")
     if not config.BUSINESS_UPI_ID or config.BUSINESS_UPI_ID == "abcfrozen@okaxis":
         report.add(WARN, "BUSINESS_UPI_ID is empty or the example: set it here or on Settings -> Your business, or bills have no UPI link")
+    if config.RAZORPAY_KEY_ID.startswith("rzp_live_"):
+        report.add(WARN, "RAZORPAY_KEY_ID is a LIVE key: it is not used. Pay links work with test keys (rzp_test_...) only")
+    elif config.razorpay_on():
+        report.add(OK, "Pay links: Razorpay test mode (payments through links are recorded by themselves)")
+    elif config.RAZORPAY_KEY_ID:
+        report.add(WARN, "RAZORPAY_KEY_ID is set but RAZORPAY_KEY_SECRET is empty: pay links use the UPI page")
     check_whatsapp(report, client)
     check_demo_channels(report)
     return report

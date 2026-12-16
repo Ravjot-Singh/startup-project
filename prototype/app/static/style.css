@@ -497,3 +497,11 @@ dl.facts { margin: 0; display: grid; gap: 2px; }
 }
 .chan-line .chan { width: 20px; height: 20px; border-radius: 6px; vertical-align: -5px; background: none; }
 .chan-line .chan .icon { width: 15px; height: 15px; }
+
+/* The customer's pay page (/pay/...) */
+.pay-card { text-align: center; }
+.pay-card .pay-amount { font-size: clamp(2.2rem, 9vw, 3rem); margin: 4px 0; }
+.pay-card .pay-open { width: 100%; justify-content: center; margin: 10px 0 4px; }
+.pay-card .pay-qr { display: block; margin: 14px auto 4px; border-radius: 14px; background: #fff; padding: 6px; }
+.pay-upi { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.pay-upi code { font-size: 1rem; font-weight: 700; }

@@ -76,6 +76,20 @@ WAWEB_AUTOSTART = _bool("WAWEB_AUTOSTART", not IS_PRODUCTION)
 # Where that program sends delivery receipts and replies back to (this app's address)
 APP_URL = os.getenv("APP_URL", "http://127.0.0.1:8000").rstrip("/")
 
+# Razorpay Payment Links: each message's pay link, and payments made through it recorded on their own.
+# TEST MODE ONLY for now: keys must start with rzp_test_ (no real money moves). Live keys are refused.
+RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "").strip()
+RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
+# Optional: the secret typed into Razorpay's webhook settings (only for the hosted app; locally the app checks
+# each link every minute instead)
+RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "").strip()
+
+
+def razorpay_on() -> bool:
+    """Both keys set, and test keys: a live key is never used."""
+    return bool(RAZORPAY_KEY_SECRET) and RAZORPAY_KEY_ID.startswith("rzp_test_")
+
+
 # Telegram bot from @BotFather. Empty = Telegram is off.
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 # "polling" (your computer: the app asks Telegram for new messages) or "webhook" (online: Telegram calls

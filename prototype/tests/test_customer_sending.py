@@ -124,7 +124,10 @@ def test_overrides_change_the_data_not_the_wording(db):
     run_tick(db, p, now=at(15, 5))
     params = p.sent[-1][2]
     assert params[2] == "500" and params[5] == "20-Nov-2026"
-    assert "am=500.00" in params[6] or params[6] == "contact us for payment details"
+    from app.models import PayLink
+
+    links = db.query(PayLink).all()  # the pay link asks for the changed amount too
+    assert (links and links[0].amount == Decimal(500) and links[0].url == params[6]) or params[6] == "contact us for payment details"
     assert "Rs. 500 " in msg.message_preview
 
 

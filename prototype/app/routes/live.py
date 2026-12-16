@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app import channels, clock, ui
 from app.db import get_db
-from app.models import InboundMessage, Message
+from app.models import InboundMessage, Message, Receipt
 from app.routes.pages import require_login
 
 router = APIRouter()
@@ -42,16 +42,22 @@ def _reply_event(r: InboundMessage) -> dict:
             "customer_id": r.customer_id, "text": r.text[:200], "channel_label": channels.label(r.channel)}
 
 
+def _payment_event(r: Receipt) -> dict:
+    return {"kind": "payment", "id": r.id, "customer": r.customer.display_name if r.customer else "",
+            "customer_id": r.customer_id, "amount": ui.inr(r.amount)}
+
+
 class Watcher:
     """Remembers what this page has seen and returns what changed since."""
 
-    def __init__(self, bind, since: datetime, last_reply_id: int):
-        self.bind, self.since, self.last_reply_id = bind, since, last_reply_id
+    def __init__(self, bind, since: datetime, last_reply_id: int, last_receipt_id: int = 0):
+        self.bind, self.since, self.last_reply_id, self.last_receipt_id = bind, since, last_reply_id, last_receipt_id
         self.seen: dict[int, str] = {}
 
     @classmethod
     def start(cls, db: Session) -> "Watcher":
-        w = cls(db.get_bind(), clock.now(), db.scalar(select(func.max(InboundMessage.id))) or 0)
+        w = cls(db.get_bind(), clock.now(), db.scalar(select(func.max(InboundMessage.id))) or 0,
+                db.scalar(select(func.max(Receipt.id))) or 0)
         # the clock can be coarse (Windows): messages stamped "now" just before the page opened are already shown
         for mid, status in db.execute(select(Message.id, Message.status).where(Message.updated_at >= w.since - timedelta(seconds=2))):
             w.seen[mid] = status
@@ -76,6 +82,11 @@ class Watcher:
             for r in replies:
                 events.append(_reply_event(r))
                 self.last_reply_id = r.id
+            for r in db.scalars(select(Receipt).options(joinedload(Receipt.customer))
+                                .where(Receipt.id > self.last_receipt_id).order_by(Receipt.id).limit(50)):
+                if (r.note or "").startswith("Paid by pay link"):  # money that came in by itself
+                    events.append(_payment_event(r))
+                self.last_receipt_id = r.id
             return events
 
 
