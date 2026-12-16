@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Reminder schedule{% endblock %}
 {% block content %}
-<p class="small"><a href="/settings">← Settings</a></p>
+{% import "_ui.html" as ui %}
+<a class="back" href="/settings">{{ ui.icon('arrow-left') }} Settings</a>
 <div class="page-head">
   <div>
     <h1>Reminder schedule</h1>
@@ -34,11 +35,13 @@
   </div>
 {% endmacro %}
 
-<div class="card">
+<section class="card" aria-labelledby="steps">
+  <h2 id="steps">{{ ui.icon('calendar') }}Steps</h2>
   {% if rules %}
   <ul class="list">
     {% for r in rules %}
-    <li style="flex-wrap: wrap">
+    <li class="wrap rail {{ 'rail-ok' if r.is_active }}">
+      <span class="item-icon">{{ ui.icon('bell') }}</span>
       <div class="grow">
         <div class="title">{{ r.offset_days | days_text }}</div>
         <div class="muted small">{{ r.template_name | tone }}</div>
@@ -47,7 +50,7 @@
       <form method="post" action="/rules/{{ r.id }}/toggle" class="end">{{ csrf_input(request) }}
         <button class="secondary" aria-label="{{ 'Turn off' if r.is_active else 'Turn on' }}: {{ r.offset_days | days_text }}">{{ 'Turn off' if r.is_active else 'Turn on' }}</button>
       </form>
-      <details style="flex-basis: 100%">
+      <details class="full-row">
         <summary class="small">Change or remove</summary>
         <form method="post" action="/rules/{{ r.id }}" class="form-grid">{{ csrf_input(request) }}
           {{ step_fields('r' ~ r.id, r) }}
@@ -61,12 +64,12 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="empty">No steps yet, so no automatic reminders go out. Add one below.</p>
+  {{ ui.empty('generic', 'No steps yet.', 'So no automatic reminders go out. Add one below.') }}
   {% endif %}
-</div>
+</section>
 
 <section class="card section" aria-labelledby="add">
-  <h2 id="add">Add a step</h2>
+  <h2 id="add">{{ ui.icon('sparkle') }}Add a step</h2>
   <form method="post" action="/rules" class="form-grid">{{ csrf_input(request) }}
     {{ step_fields('new') }}
     <div class="field"><button>Add step</button></div>

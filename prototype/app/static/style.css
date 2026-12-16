@@ -234,9 +234,11 @@ strong { font-weight: 800; }
 .badge.sending::before { animation: live-pulse 1.2s ease-in-out infinite; }
 .overdue { color: var(--danger); font-weight: 750; }
 
-.alert { display: flex; gap: 10px; align-items: flex-start; padding: 13px 16px; border-radius: 16px; margin-bottom: 18px; background: var(--accent-soft); color: var(--text);
+/* a block, not flex: alerts mix text, <strong> and links, which flex would split into columns */
+.alert { position: relative; padding: 13px 16px 13px 34px; border-radius: 16px; margin-bottom: 18px; background: var(--accent-soft); color: var(--text);
   border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 600; }
-.alert::before { content: ""; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.alert::before { content: ""; position: absolute; left: 16px; top: 21px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.alert > :last-child { margin-bottom: 0; }
 .alert.error { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 25%, transparent); }
 .alert.error::before { background: var(--danger); }
 .alert.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 25%, transparent); }
@@ -362,6 +364,8 @@ hr { border: 0; border-top: 1px dashed var(--border); margin: 18px 0; }
 .login .field { margin-bottom: 14px; }
 .login button { width: 100%; margin-top: 6px; }
 .login .greeting { color: var(--muted); margin-bottom: 20px; }
+.login-foot { display: flex; align-items: center; gap: 6px; margin: 18px 0 0; }
+.login-foot .icon { width: 16px; height: 16px; color: var(--accent); }
 
 /* ---------- upload drop zone (import, catalogues) ---------- */
 .dropzone { border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface));
@@ -418,3 +422,16 @@ img.qr, img[data-waweb="qr"] { display: block; max-width: 100%; height: auto; im
 .chan-label { display: inline-flex; align-items: center; gap: 8px; }
 .chan-label .chan { width: 26px; height: 26px; border-radius: 9px; }
 @media (max-width: 760px) { .chan-label > span:last-child { display: none; } }
+
+/* list rows that hold an "Edit" drop-down underneath */
+.list > li.wrap { flex-wrap: wrap; }
+.list .full-row { flex-basis: 100%; }
+.thumb { width: 56px; height: 56px; border-radius: 14px; object-fit: cover; flex: none; }
+.thumb-empty { display: inline-grid; place-items: center; background: var(--sun-soft); color: var(--sun-ink); }
+.big-number { font-size: 1.7rem; font-weight: 850; }
+.offer-photo { display: block; max-width: 240px; border-radius: 16px; margin-top: 10px; box-shadow: var(--shadow-sm); }
+.btn.small-btn { min-height: 38px; padding: 0 14px; font-size: .9rem; }
+.btn.small-btn .icon { width: 16px; height: 16px; }
+input[type="file"]::file-selector-button { font: inherit; font-weight: 750; color: var(--accent-strong); background: var(--accent-soft);
+  border: 0; border-radius: var(--pill); padding: 8px 16px; margin-right: 12px; cursor: pointer; }
+input[type="file"]::file-selector-button:hover { background: var(--accent); color: var(--accent-text); }

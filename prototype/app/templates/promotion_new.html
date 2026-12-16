@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}New promotion{% endblock %}
 {% block content %}
-<p class="small"><a href="/promotions">← Promotions</a></p>
-<div class="page-head"><h1>New promotion</h1></div>
+{% import "_ui.html" as ui %}
+<a class="back" href="/promotions">{{ ui.icon('arrow-left') }} Promotions</a>
+<div class="page-head"><div><h1>New promotion</h1><p class="muted">Pick what to send and who gets it. Nothing goes out until you press Send on the next page.</p></div></div>
 {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
 
 <form method="post" action="/promotions" enctype="multipart/form-data" class="stack">{{ csrf_input(request) }}
   <section class="card" aria-labelledby="what">
-    <h2 id="what">What to send</h2>
+    <h2 id="what">{{ ui.icon('tag') }}What to send</h2>
     <div class="field">
       <label for="name">Name <span class="help">(only you see this)</span></label>
       <input id="name" name="name" maxlength="200" required value="{{ values.get('name', '') }}" placeholder="e.g. Winter range, November">
@@ -43,7 +44,7 @@
   </section>
 
   <section class="card" aria-labelledby="who">
-    <h2 id="who">Who gets it</h2>
+    <h2 id="who">{{ ui.icon('users') }}Who gets it</h2>
     <p class="muted small">Only people who agreed to offers get it. You'll see the exact number before anything is sent.</p>
     <div class="form-grid">
       <div class="field">
@@ -65,6 +66,6 @@
     </div>
   </section>
 
-  <div><button>Preview</button></div>
+  <div><button>Preview {{ ui.icon('arrow-right') }}</button></div>
 </form>
 {% endblock %}

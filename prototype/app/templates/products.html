@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Products{% endblock %}
 {% block content %}
-<p class="small"><a href="/promotions">← Promotions</a></p>
+{% import "_ui.html" as ui %}
+<a class="back" href="/promotions">{{ ui.icon('arrow-left') }} Promotions</a>
 <div class="page-head">
   <div>
     <h1>Products</h1>
     <p class="muted">Products here make up the catalogue the app builds for you.</p>
   </div>
-  <a class="btn secondary" href="/catalogues">Catalogues</a>
+  <a class="btn secondary" href="/catalogues">{{ ui.icon('file') }} Catalogues</a>
 </div>
 
 {% macro product_fields(prefix, p=None) %}
@@ -35,7 +36,7 @@
 <datalist id="categories">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
 
 <section class="card" aria-labelledby="add">
-  <h2 id="add">Add a product</h2>
+  <h2 id="add">{{ ui.icon('box') }}Add a product</h2>
   <form method="post" action="/products" enctype="multipart/form-data" class="form-grid">{{ csrf_input(request) }}
     {{ product_fields('new') }}
     <div class="field"><button>Add product</button></div>
@@ -43,12 +44,12 @@
 </section>
 
 <section class="card section" aria-labelledby="all">
-  <h2 id="all">All products</h2>
+  <h2 id="all">{{ ui.icon('list') }}All products</h2>
   {% if products %}
   <ul class="list">
     {% for p in products %}
-    <li style="flex-wrap: wrap">
-      {% if p.photo_file_id %}<img src="/files/{{ p.photo_file_id }}" alt="" width="56" height="56" style="object-fit: cover; border-radius: 8px">{% endif %}
+    <li class="wrap">
+      {% if p.photo_file_id %}<img class="thumb" src="/files/{{ p.photo_file_id }}" alt="" width="56" height="56">{% else %}<span class="thumb thumb-empty">{{ ui.icon('box') }}</span>{% endif %}
       <div class="grow">
         <div class="title">{{ p.name }}</div>
         <div class="muted small">{{ p.category or 'No category' }}{% if p.unit %} · {{ p.unit }}{% endif %}{% if p.price is not none %} · ₹{{ p.price | inr }}{% endif %}</div>
@@ -57,7 +58,7 @@
       <form method="post" action="/products/{{ p.id }}/toggle" class="end">{{ csrf_input(request) }}
         <button class="quiet" aria-label="{{ 'Remove from catalogue' if p.is_active else 'Put back in catalogue' }}: {{ p.name }}">{{ 'Remove' if p.is_active else 'Put back' }}</button>
       </form>
-      <details style="flex-basis: 100%">
+      <details class="full-row">
         <summary class="small">Edit</summary>
         <form method="post" action="/products/{{ p.id }}" enctype="multipart/form-data" class="form-grid">{{ csrf_input(request) }}
           {{ product_fields('p' ~ p.id, p) }}
@@ -67,6 +68,6 @@
     </li>
     {% endfor %}
   </ul>
-  {% else %}<p class="empty">No products yet.</p>{% endif %}
+  {% else %}{{ ui.empty('generic', 'No products yet.', 'Add your first one above: a name is enough to start.') }}{% endif %}
 </section>
 {% endblock %}

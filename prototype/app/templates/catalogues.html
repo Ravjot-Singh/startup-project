@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Catalogues{% endblock %}
 {% block content %}
-<p class="small"><a href="/promotions">← Promotions</a></p>
+{% import "_ui.html" as ui %}
+<a class="back" href="/promotions">{{ ui.icon('arrow-left') }} Promotions</a>
 <div class="page-head">
   <div>
     <h1>Catalogues</h1>
@@ -10,29 +11,30 @@
 </div>
 
 <section class="card" aria-labelledby="new">
-  <h2 id="new">Add a catalogue</h2>
+  <h2 id="new">{{ ui.icon('sparkle') }}Add a catalogue</h2>
   <div class="actions">
     <form method="post" action="/catalogues/build">{{ csrf_input(request) }}
-      <button {{ 'disabled' if not products }}>Build from my {{ products }} product{{ 's' if products != 1 }}</button>
+      <button class="sun" {{ 'disabled' if not products }}>{{ ui.icon('sparkle') }} Build from my {{ products }} product{{ 's' if products != 1 }}</button>
     </form>
     {% if not products %}<a href="/products">Add products first</a>{% endif %}
   </div>
-  <form method="post" action="/catalogues" enctype="multipart/form-data" class="form-grid section">{{ csrf_input(request) }}
+  <form method="post" action="/catalogues" enctype="multipart/form-data" class="form-grid section dropzone">{{ csrf_input(request) }}
     <div class="field">
       <label for="cat-file">…or upload your own PDF</label>
       <input id="cat-file" type="file" name="file" accept=".pdf,application/pdf" required>
     </div>
-    <div class="field"><button class="secondary">Upload</button></div>
+    <div class="field"><button class="secondary">{{ ui.icon('upload') }} Upload</button></div>
   </form>
 </section>
 
 <section class="card section" aria-labelledby="lib">
-  <h2 id="lib">Your catalogues</h2>
+  <h2 id="lib">{{ ui.icon('file') }}Your catalogues</h2>
   {% if catalogues %}
   <ul class="list">
     {% for f in catalogues %}
     {% set is_current = current and f.id == current.id %}
-    <li style="flex-wrap: wrap">
+    <li class="wrap">
+      <span class="item-icon">{{ ui.icon('file') }}</span>
       <div class="grow">
         <div class="title"><a href="/files/{{ f.id }}" target="_blank" rel="noopener">{{ f.filename }}</a></div>
         <div class="muted small">{{ f.created_at | when(today) }} · {{ (f.size / 1024) | round | int }} KB</div>
@@ -44,6 +46,6 @@
     </li>
     {% endfor %}
   </ul>
-  {% else %}<p class="empty">No catalogues yet.</p>{% endif %}
+  {% else %}{{ ui.empty('generic', 'No catalogues yet.', 'Build one from your products, or upload a PDF.') }}{% endif %}
 </section>
 {% endblock %}

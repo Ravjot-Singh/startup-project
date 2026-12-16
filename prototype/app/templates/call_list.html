@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Call list{% endblock %}
 {% block content %}
-<p class="small"><a href="/customers">← Customers</a></p>
+{% import "_ui.html" as ui %}
+<a class="back" href="/customers">{{ ui.icon('arrow-left') }} Customers</a>
 <div class="page-head">
   <div>
     <h1>Call list</h1>
@@ -19,22 +20,23 @@
       {% for a in areas %}<option {{ 'selected' if a == area }}>{{ a }}</option>{% endfor %}
     </select>
   </div>
-  <div class="field"><button class="secondary">Show</button></div>
+  <div class="field"><button class="secondary">{{ ui.icon('search') }} Show</button></div>
 </form>
 
 <div class="card section">
   <table class="cards">
-    <thead><tr><th scope="col">Customer</th><th scope="col">Phone</th><th scope="col">Area</th><th scope="col" class="num">Late by</th><th scope="col" class="num">Due</th></tr></thead>
+    <thead><tr><th scope="col">Customer</th><th scope="col">Phone</th><th scope="col" class="hide-sm">Area</th><th scope="col" class="num">Late by</th><th scope="col" class="num">Due</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
-      <td class="primary"><a href="/customers/{{ r.customer.id }}">{{ r.customer.display_name }}</a></td>
-      <td data-label="Phone">{% if r.customer.phone %}<a href="tel:+{{ r.customer.phone }}">Call +{{ r.customer.phone }}</a>{% else %}—{% endif %}</td>
-      <td data-label="Area">{{ r.customer.area or '—' }}{% if r.customer.salesman %} · {{ r.customer.salesman }}{% endif %}</td>
+      <td class="primary"><div class="who">{{ ui.avatar(r.customer.display_name) }}<div><a href="/customers/{{ r.customer.id }}">{{ r.customer.display_name }}</a>
+        <span class="sub">{{ r.customer.area or 'No area' }}{% if r.customer.salesman %} · {{ r.customer.salesman }}{% endif %}</span></div></div></td>
+      <td data-label="Phone">{% if r.customer.phone %}<a class="btn secondary small-btn" href="tel:+{{ r.customer.phone }}">{{ ui.icon('phone') }} Call +{{ r.customer.phone }}</a>{% else %}—{% endif %}</td>
+      <td data-label="Area" class="hide-sm">{{ r.customer.area or '—' }}{% if r.customer.salesman %} · {{ r.customer.salesman }}{% endif %}</td>
       <td data-label="Late by" class="num overdue">{{ r.max_overdue }} days</td>
-      <td data-label="Due" class="num">₹{{ r.total | inr }} <span class="muted small">({{ r.count }} bill{{ 's' if r.count != 1 }})</span></td>
+      <td data-label="Due" class="num"><span>₹{{ r.total | inr }} <span class="muted small">({{ r.count }} bill{{ 's' if r.count != 1 }})</span></span></td>
     </tr>
-    {% else %}<tr><td colspan="5" class="empty full">Nobody is that late. Nice.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="5" class="full">{{ ui.empty('clear', 'Nobody is that late. Nice.') }}</td></tr>{% endfor %}
     </tbody>
   </table>
 </div>

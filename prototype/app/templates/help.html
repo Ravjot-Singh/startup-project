@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Help{% endblock %}
 {% block content %}
-<p class="small"><a href="/settings">← Settings</a></p>
-<div class="page-head"><h1>How to use the app</h1></div>
+{% import "_ui.html" as ui %}
+<a class="back" href="/settings">{{ ui.icon('arrow-left') }} Settings</a>
+<div class="page-head"><div><p class="eyebrow">Help</p><h1>How to use the app</h1></div></div>
 <article class="card prose">
 {{ guide }}
 </article>

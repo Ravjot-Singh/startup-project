@@ -1,18 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Settings{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Settings</h1><a class="btn secondary" href="/help">How to use the app</a></div>
+{% import "_ui.html" as ui %}
+<div class="page-head">
+  <div><h1>Settings</h1><p class="muted">How and when the app sends, and how it looks on this device.</p></div>
+  <a class="btn secondary" href="/help">{{ ui.icon('help') }} How to use the app</a>
+</div>
 
-<section class="card" aria-labelledby="sending">
+<div class="settings-grid">
+
+<section class="card wide" aria-labelledby="sending">
   <div class="card-head">
-    <h2 id="sending">Automatic sending</h2>
+    <h2 id="sending">{{ ui.icon('clock') }}Automatic sending</h2>
     {% if status.paused %}<span class="badge paused">Paused</span>{% else %}<span class="badge ok">On</span>{% endif %}
   </div>
   <p>{{ status.summary }}.</p>
   {% if status.test_mode %}<p class="muted small">Test mode: messages are recorded on the Messages page but not sent on WhatsApp until the WhatsApp account is connected.</p>{% endif %}
   <form method="post" action="/settings/pause">{{ csrf_input(request) }}
-    {% if status.paused %}<button>Resume automatic sending</button>
-    {% else %}<button class="secondary">Pause all sending</button>{% endif %}
+    {% if status.paused %}<button>{{ ui.icon('play') }} Resume automatic sending</button>
+    {% else %}<button class="secondary">{{ ui.icon('pause') }} Pause all sending</button>{% endif %}
   </form>
   <details class="section">
     <summary>Change the send time and sending hours</summary>
@@ -35,9 +41,9 @@
   </details>
 </section>
 
-<section class="card section" aria-labelledby="group-h" id="test-group">
+<section class="card section wide" aria-labelledby="group-h" id="test-group">
   <div class="card-head">
-    <h2 id="group-h">Who gets real messages</h2>
+    <h2 id="group-h">{{ ui.icon('shield') }}Who gets real messages</h2>
     {% if status.test_mode %}<span class="badge dryrun">Nobody yet (test mode)</span>
     {% elif status.test_group is not none %}<span class="badge dryrun">Test group only</span>
     {% else %}<span class="badge ok">Everyone</span>{% endif %}
@@ -62,8 +68,8 @@
 </section>
 
 {% if ch.extra %}
-<section class="card section" aria-labelledby="channels-h" id="channels">
-  <h2 id="channels-h">Channels</h2>
+<section class="card section wide" aria-labelledby="channels-h" id="channels">
+  <h2 id="channels-h">{{ ui.icon('send') }}Channels</h2>
   <p class="muted small">Besides WhatsApp Business (Meta), messages can go from a spare WhatsApp “demo number” or a Telegram bot,
     to test and show the app before the business account is ready. Each customer's page says how they're reached.</p>
   <form method="post" action="/settings/channels" class="form-grid">{{ csrf_input(request) }}
@@ -81,7 +87,7 @@
   {% set w = ch.waweb %}
   <div class="section" id="waweb-card" data-poll="/waweb/status">
     <div class="card-head">
-      <h3>WhatsApp demo number</h3>
+      <h3>{{ ui.icon('whatsapp') }}WhatsApp demo number</h3>
       <span class="badge {{ 'ok' if w.state == 'open' else ('warn' if w.state in ('qr', 'connecting', 'starting') else 'failed') }}" data-waweb="badge">{{ {'open': 'Connected', 'qr': 'Scan to log in', 'connecting': 'Connecting', 'starting': 'Starting', 'logged_out': 'Logged out', 'replaced': 'Open elsewhere', 'offline': 'Not running'}.get(w.state, w.state) }}</span>
     </div>
     <p data-waweb="text">{% if w.state == 'open' %}Logged in as +{{ w.me }}.
@@ -118,7 +124,7 @@
   {% if 'telegram' in ch.enabled %}
   <div class="section">
     <div class="card-head">
-      <h3>Telegram</h3>
+      <h3>{{ ui.icon('telegram') }}Telegram</h3>
       {% if ch.telegram_bot %}<span class="badge ok">@{{ ch.telegram_bot }}</span>{% else %}<span class="badge failed">Bot not reachable</span>{% endif %}
     </div>
     <p class="muted small">{{ ch.telegram_linked }} customer{{ 's' if ch.telegram_linked != 1 }} connected. Each customer's page has their invite link and QR code.</p>
@@ -128,21 +134,8 @@
 <script src="/static/waweb.js?v={{ asset_v }}" defer></script>
 {% endif %}
 
-<section class="card section" aria-labelledby="billsend">
-  <div class="card-head">
-    <h2 id="billsend">Bills on WhatsApp</h2>
-    {% if auto_bills %}<span class="badge ok">Automatic</span>{% else %}<span class="badge skipped">Off</span>{% endif %}
-  </div>
-  <p>{% if auto_bills %}When a Busy upload has a new bill (from the last 3 days), its PDF goes to the customer about 30 minutes later.
-     Upload Busy's bill PDFs before then to send those; otherwise a bill summary is sent.{% else %}New bills are not sent automatically.
-     You can still send any bill from the customer's page.{% endif %}</p>
-  <form method="post" action="/settings/bills">{{ csrf_input(request) }}
-    <button class="secondary">{{ 'Stop sending new bills automatically' if auto_bills else 'Send new bills automatically' }}</button>
-  </form>
-</section>
-
-<section class="card section" aria-labelledby="after-h" id="after">
-  <h2 id="after-h">After full payment</h2>
+<section class="card section wide" aria-labelledby="after-h" id="after">
+  <h2 id="after-h">{{ ui.icon('sparkle') }}After full payment</h2>
   <p class="muted small">When a customer has paid everything, they get a thank-you. Customers who agreed to offers also get an
     invitation to order again, with your catalogue, around when they usually order (their usual gap between bills, or the
     number of days below if they have few bills). It's cancelled if they order first.</p>
@@ -165,8 +158,21 @@
   </div>
 </section>
 
+<section class="card section" aria-labelledby="billsend">
+  <div class="card-head">
+    <h2 id="billsend">{{ ui.icon('file') }}Bills on WhatsApp</h2>
+    {% if auto_bills %}<span class="badge ok">Automatic</span>{% else %}<span class="badge skipped">Off</span>{% endif %}
+  </div>
+  <p>{% if auto_bills %}When a Busy upload has a new bill (from the last 3 days), its PDF goes to the customer about 30 minutes later.
+     Upload Busy's bill PDFs before then to send those; otherwise a bill summary is sent.{% else %}New bills are not sent automatically.
+     You can still send any bill from the customer's page.{% endif %}</p>
+  <form method="post" action="/settings/bills">{{ csrf_input(request) }}
+    <button class="secondary">{{ 'Stop sending new bills automatically' if auto_bills else 'Send new bills automatically' }}</button>
+  </form>
+</section>
+
 <section class="card section" aria-labelledby="promo-h" id="promo">
-  <h2 id="promo-h">Promotions</h2>
+  <h2 id="promo-h">{{ ui.icon('megaphone') }}Promotions</h2>
   <form method="post" action="/settings/promotions" class="form-grid">{{ csrf_input(request) }}
     <div class="field">
       <label for="cost">Meta's charge per marketing message (₹)</label>
@@ -184,7 +190,7 @@
 
 <section class="card section" aria-labelledby="schedule">
   <div class="card-head">
-    <h2 id="schedule">Reminder schedule</h2>
+    <h2 id="schedule">{{ ui.icon('calendar') }}Reminder schedule</h2>
     <a href="/rules">Change</a>
   </div>
   <ul class="list">
@@ -199,22 +205,34 @@
 </section>
 
 <section class="card section" aria-labelledby="data">
-  <h2 id="data">Your data</h2>
+  <h2 id="data">{{ ui.icon('upload') }}Your data</h2>
   <ul class="list">
     <li>
       <div class="grow">
         <div class="title">Busy reports</div>
         <div class="muted small">{% if last_import %}Last upload {{ last_import.created_at | when(today) }} at {{ last_import.created_at.strftime('%H:%M') }}{% else %}Nothing uploaded yet{% endif %}</div>
       </div>
-      <a class="btn secondary end" href="/import">Upload</a>
+      <a class="btn secondary end" href="/import">{{ ui.icon('upload') }} Upload</a>
     </li>
   </ul>
 </section>
 
+<section class="card section" aria-labelledby="look-h" id="appearance">
+  <h2 id="look-h">{{ ui.icon('sun') }}Appearance</h2>
+  <p class="muted small">Light or dark, on this device only. Automatic follows your phone or computer.</p>
+  <fieldset class="segmented">
+    <legend class="sr-only">Colour theme</legend>
+    <label><input type="radio" name="theme" value="auto" checked>{{ ui.icon('sparkle') }} Automatic</label>
+    <label><input type="radio" name="theme" value="light">{{ ui.icon('sun') }} Light</label>
+    <label><input type="radio" name="theme" value="dark">{{ ui.icon('moon') }} Dark</label>
+  </fieldset>
+</section>
 <section class="card section" aria-labelledby="account">
-  <h2 id="account">Account</h2>
+  <h2 id="account">{{ ui.icon('user') }}Account</h2>
   <p class="muted">Logged in as {{ user }}.</p>
   <p><a href="/help">How to use the app</a></p>
-  <form method="post" action="/logout">{{ csrf_input(request) }}<button class="secondary">Log out</button></form>
+  <form method="post" action="/logout">{{ csrf_input(request) }}<button class="secondary">{{ ui.icon('logout') }} Log out</button></form>
 </section>
+
+</div>
 {% endblock %}

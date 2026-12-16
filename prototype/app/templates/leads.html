@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Leads{% endblock %}
 {% block content %}
-<p class="small"><a href="/promotions">← Promotions</a></p>
+{% import "_ui.html" as ui %}
+<a class="back" href="/promotions">{{ ui.icon('arrow-left') }} Promotions</a>
 <div class="page-head">
   <div>
     <h1>Leads</h1>
@@ -18,7 +19,7 @@
 {% endif %}
 
 <section class="card" aria-labelledby="add">
-  <h2 id="add">Add a lead</h2>
+  <h2 id="add">{{ ui.icon('user') }}Add a lead</h2>
   <form method="post" action="/leads" class="form-grid">{{ csrf_input(request) }}
     <div class="field"><label for="name">Name or shop</label><input id="name" name="name" maxlength="200" required></div>
     <div class="field"><label for="phone">WhatsApp number</label><input id="phone" name="phone" inputmode="tel" required placeholder="98765 43210"></div>
@@ -30,11 +31,11 @@
 </section>
 
 <section class="card section" aria-labelledby="imp">
-  <h2 id="imp">Import a list</h2>
+  <h2 id="imp">{{ ui.icon('upload') }}Import a list</h2>
   <p class="muted small">A CSV or Excel file with <strong>Name</strong> and <strong>Mobile</strong> columns; <strong>Area</strong>,
     <strong>Tags</strong> and <strong>Consent</strong> columns are used if present. Only import people who agreed to receive
     offers from you: WhatsApp can block numbers that message people who didn't.</p>
-  <form method="post" action="/leads/import" enctype="multipart/form-data" class="form-grid">{{ csrf_input(request) }}
+  <form method="post" action="/leads/import" enctype="multipart/form-data" class="form-grid dropzone">{{ csrf_input(request) }}
     <div class="field"><label for="leads-file">File</label><input id="leads-file" type="file" name="file" accept=".csv,.xls,.xlsx" required></div>
     <div class="field"><label for="import-consent">How they agreed <span class="help">(for rows without a Consent column)</span></label>
       <input id="import-consent" name="consent_source" maxlength="200" placeholder="e.g. signed up at our counter"></div>
@@ -44,10 +45,11 @@
 
 <section class="card section" aria-labelledby="all">
   <div class="card-head">
-    <h2 id="all">All leads ({{ leads | length }})</h2>
+    <h2 id="all">{{ ui.icon('users') }}All leads ({{ leads | length }})</h2>
   </div>
   <form method="get" class="search" role="search">
     <label for="q" class="sr-only">Search leads</label>
+    {{ ui.icon('search') }}
     <input id="q" name="q" value="{{ q }}" placeholder="Search by name, number, area or tag">
     <button class="secondary">Search</button>
   </form>
@@ -57,7 +59,7 @@
     <tbody>
     {% for c in leads %}
     <tr>
-      <td class="primary"><a href="/customers/{{ c.id }}">{{ c.display_name }}</a></td>
+      <td class="primary"><div class="who">{{ ui.avatar(c.display_name) }}<a href="/customers/{{ c.id }}">{{ c.display_name }}</a></div></td>
       <td data-label="Number">{{ ('+' ~ c.phone) if c.phone else '—' }}</td>
       <td data-label="Area">{{ c.area or '—' }}</td>
       <td data-label="Tags">{{ c.tag_list | join(', ') or '—' }}</td>
@@ -66,6 +68,6 @@
     {% endfor %}
     </tbody>
   </table>
-  {% else %}<p class="empty">{{ 'No lead matches “' ~ q ~ '”.' if q else 'No leads yet.' }}</p>{% endif %}
+  {% else %}{{ ui.empty('customers', 'No lead matches “' ~ q ~ '”.' if q else 'No leads yet.') }}{% endif %}
 </section>
 {% endblock %}

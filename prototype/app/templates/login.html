@@ -3,19 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
+  {% include "_head_theme.html" %}
   <title>Log in · {{ config.BUSINESS_NAME }}</title>
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="preload" href="/static/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
 </head>
 <body>
+{% import "_ui.html" as ui %}
 <main class="login-wrap">
   <div class="card login">
+    {{ ui.brand_mark('lg') }}
     <h1>{{ config.BUSINESS_NAME }}</h1>
-    <p class="muted">Payments and WhatsApp reminders</p>
+    <p class="greeting">Namaste! Log in to see who owes what, and let the reminders go out on their own.</p>
     {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
     <form method="post" action="/login">{{ csrf_input(request) }}
       <div class="field">
@@ -26,8 +28,9 @@
         <label for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
       </div>
-      <button>Log in</button>
+      <button>Log in {{ ui.icon('arrow-right') }}</button>
     </form>
+    <p class="login-foot muted small">{{ ui.icon('shield') }} Payments and reminders on WhatsApp and Telegram</p>
   </div>
 </main>
 </body>

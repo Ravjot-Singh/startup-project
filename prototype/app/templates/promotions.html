@@ -1,39 +1,41 @@
 {% extends "base.html" %}
 {% block title %}Promotions{% endblock %}
 {% block content %}
+{% import "_ui.html" as ui %}
 <div class="page-head">
   <div>
     <h1>Promotions</h1>
     <p class="muted">Send your catalogue or an offer to customers and leads who agreed to receive them.</p>
   </div>
-  <a class="btn" href="/promotions/new">New promotion</a>
+  <a class="btn sun" href="/promotions/new">{{ ui.icon('sparkle') }} New promotion</a>
 </div>
 
 <section class="kpis" aria-label="Who you can reach">
   <div class="kpi">
-    <div class="label">Customers who agreed to offers</div>
+    <div class="label">{{ ui.icon('users') }}Agreed to offers</div>
     <div class="value">{{ customers_ok }}</div>
     <div class="hint">of {{ customers_total }} customers</div>
   </div>
   <div class="kpi">
-    <div class="label">Leads</div>
+    <div class="label">{{ ui.icon('user') }}Leads</div>
     <div class="value">{{ leads }}</div>
     <div class="hint"><a href="/leads">Add or import leads</a></div>
   </div>
   <div class="kpi">
-    <div class="label">Products in catalogue</div>
+    <div class="label">{{ ui.icon('box') }}Products</div>
     <div class="value">{{ products }}</div>
     <div class="hint"><a href="/products">Products</a> · <a href="/catalogues">Catalogues</a></div>
   </div>
 </section>
 
 <section class="card section" aria-labelledby="list">
-  <h2 id="list">Your promotions</h2>
+  <h2 id="list">{{ ui.icon('megaphone') }}Your promotions</h2>
   {% if campaigns %}
   <ul class="list">
     {% for c in campaigns %}
     {% set r = reports.get(c.id) %}
     <li>
+      <span class="item-icon">{{ ui.icon('file' if c.content == 'catalogue' else 'tag') }}</span>
       <div class="grow">
         <div class="title"><a href="/promotions/{{ c.id }}">{{ c.name }}</a></div>
         <div class="muted small">
@@ -47,7 +49,8 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="empty">No promotions yet.{% if not catalogues %} Start by <a href="/products">adding products</a> to build a catalogue, or <a href="/catalogues">upload one</a>.{% endif %}</p>
+  {% call ui.empty('promo', 'No promotions yet.') %}{% if not catalogues %}<p class="empty-text">Start by <a href="/products">adding products</a> to build a catalogue, or <a href="/catalogues">upload one</a>.</p>{% endif %}
+  <a class="btn sun" href="/promotions/new">{{ ui.icon('sparkle') }} New promotion</a>{% endcall %}
   {% endif %}
 </section>
 {% endblock %}
