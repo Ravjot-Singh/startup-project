@@ -1,0 +1,76 @@
+{#- The "Needs you" rows. Set `limit` before including: Today shows the first few, /today/needs shows all. -#}
+{% import "_ui.html" as ui with context %}
+{% set ns = namespace(n=0) %}
+<ul class="list">
+  {% for m in v.replies %}{% set ns.n = ns.n + 1 %}{% if ns.n <= limit %}
+  <li class="rail">
+    {{ ui.avatar(m.customer.display_name if m.customer else m.phone) }}
+    <div class="grow">
+      <div class="title">{% if m.customer %}<a href="/customers/{{ m.customer.id }}">{{ m.customer.display_name }}</a>{% else %}+{{ m.phone }}{% endif %} replied</div>
+      <div class="muted small line-1">“{{ m.text | truncate(120) }}” · {{ m.received_at | when(v.today) }} {{ m.received_at.strftime('%H:%M') }}</div>
+    </div>
+    <form method="post" action="/replies/{{ m.id }}/handled" class="end">{{ csrf_input(request) }}
+      <input type="hidden" name="next" value="{{ request.url.path }}">
+      <button class="secondary">Done</button>
+    </form>
+  </li>
+  {% endif %}{% endfor %}
+  {% if limit > 50 and v.replies_count > v.replies | length %}
+  <li><a href="/messages/replies">See all {{ v.replies_count }} replies</a></li>
+  {% endif %}
+  {% for l in v.failed %}{% set ns.n = ns.n + 1 %}{% if ns.n <= limit %}
+  <li class="rail rail-danger">
+    <span class="item-icon danger">{{ ui.icon('alert') }}</span>
+    <div class="grow">
+      <div class="title"><a href="/messages/{{ l.id }}">Message to {{ l.customer.display_name }} failed</a></div>
+      <div class="muted small line-1">{{ l.error or 'No reason given' }} · {{ l.run_date | when(v.today) }}</div>
+    </div>
+    <span class="badge failed end">Failed</span>
+  </li>
+  {% endif %}{% endfor %}
+  {% for pr in v.promises %}{% set ns.n = ns.n + 1 %}{% if ns.n <= limit %}
+  <li class="rail rail-warn">
+    <span class="item-icon warn">{{ ui.icon('calendar') }}</span>
+    <div class="grow">
+      <div class="title"><a href="/customers/{{ pr.message.customer.id }}">{{ pr.message.customer.display_name }}</a> promised to pay {{ pr.message.run_date | when_phrase(v.today, 'by') }}</div>
+      <div class="muted small">Still owes ₹{{ pr.owed | inr }} and nothing has come in since.{% if pr.message.note %} Note: {{ pr.message.note }}{% endif %}</div>
+    </div>
+    <form method="post" action="/messages/{{ pr.message.id }}/promise-done" class="end">{{ csrf_input(request) }}
+      <button class="secondary">Done</button>
+    </form>
+  </li>
+  {% endif %}{% endfor %}
+  {% if v.invites_without_catalogue %}{% set ns.n = ns.n + 1 %}{% if ns.n <= limit %}
+  <li class="rail">
+    <span class="item-icon">{{ ui.icon('file') }}</span>
+    <div class="grow">
+      <div class="title">{{ v.invites_without_catalogue }} reorder invite{{ 's are' if v.invites_without_catalogue != 1 else ' is' }} waiting for a catalogue</div>
+      <div class="muted small">Upload your catalogue PDF so it can be sent with them.</div>
+    </div>
+    <a class="btn secondary end" href="/settings/after">Upload catalogue</a>
+  </li>
+  {% endif %}{% endif %}
+  {% if v.to_call_count %}{% set ns.n = ns.n + 1 %}{% if ns.n <= limit %}
+  <li class="rail rail-warn">
+    <span class="item-icon warn">{{ ui.icon('phone') }}</span>
+    <div class="grow">
+      <div class="title">{{ v.to_call_count }} customer{{ 's are' if v.to_call_count != 1 else ' is' }} 15+ days overdue. A call may help.</div>
+      <div class="muted small line-1">
+        {% for r in v.to_call %}{{ r.customer.display_name }} (₹{{ r.total | inr }}, {{ r.max_overdue }} days){{ ', ' if not loop.last }}{% endfor %}{% if v.to_call_count > 3 %} and {{ v.to_call_count - 3 }} more{% endif %}
+      </div>
+    </div>
+    <a class="btn secondary end" href="/call-list">Call list</a>
+  </li>
+  {% endif %}{% endif %}
+  {% if v.no_phone_count %}{% set ns.n = ns.n + 1 %}{% if ns.n <= limit %}
+  <li class="rail rail-danger">
+    <span class="item-icon danger">{{ ui.icon('user') }}</span>
+    <div class="grow">
+      <div class="title">{{ v.no_phone_count }} customer{{ 's' if v.no_phone_count != 1 }} with dues {{ 'have' if v.no_phone_count != 1 else 'has' }} no WhatsApp number</div>
+      <div class="muted small">They won't get reminders until a number is added.</div>
+    </div>
+    <a class="btn secondary end" href="/customers?missing=phone">Add numbers</a>
+  </li>
+  {% endif %}{% endif %}
+</ul>
+{% if ns.n > limit %}<a class="see-all" href="/today/needs">See all ({{ v.needs_count }}) {{ ui.icon('chevron') }}</a>{% endif %}

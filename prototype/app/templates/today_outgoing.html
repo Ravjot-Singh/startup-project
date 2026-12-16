@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Going out today · Today{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+{{ ui.back("/", "Today") }}
+<div class="page-head"><div><h1>Going out today</h1>
+  <p class="muted">Every message for today. Tap a name to see or change the message.</p></div></div>
+<section class="card" aria-labelledby="outgoing" id="live-outgoing" data-live>
+  {% set limit = 1000 %}{% include "_today_outgoing.html" %}
+</section>
+{% endblock %}

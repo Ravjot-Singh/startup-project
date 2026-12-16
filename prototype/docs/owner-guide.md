@@ -4,9 +4,12 @@ The app chases payments on WhatsApp so you don't have to phone people. It sends 
 messages and catalogues automatically. You can also do everything by hand. Most days it takes about
 five minutes of your time.
 
+Every page shows a short summary of each part. **Tap a card or *See all* to open that part on its own
+page**, and use the back link at the top to return.
+
 ## Your daily five minutes
 
-1. **Upload today's outstanding from Busy.** On Settings, under *Your data*, press **Upload**. In Busy, export the
+1. **Upload today's outstanding from Busy.** Settings → **Busy uploads**. In Busy, export the
    bill-wise outstanding (receivables) report to Excel and upload it under *Outstanding bills (upload
    daily)*. If it is the full list, tick *This is the full list*: bills that aren't in it any more are marked
    paid.
@@ -17,6 +20,9 @@ five minutes of your time.
    - payment promises that were missed;
    - customers 15+ days overdue, where a phone call may help (the **Call list**);
    - customers with dues but no WhatsApp number (**Add numbers**).
+
+   Today shows the first three of each list; **See all** opens the full list. **More detail** opens how late
+   payments are and who owes most.
 3. **Record payments** that came in and aren't in Busy yet (see below).
 
 That's it. Everything under **Going out today** is sent by the app on its own.
@@ -27,15 +33,16 @@ That's it. Everything under **Going out today** is sent by the app on its own.
   the customer (party) list with mobile numbers under *Customer list with mobile numbers* on the same upload page.
 - **Check the reminder schedule** under Settings → Reminder schedule. By default there is a gentle message
   before the due date and firmer ones after it. You can change the days, switch steps off or add your own.
-- **Set the send time.** Settings → Automatic sending → *Change the send time and sending hours*. Reminders
-  start at that hour, and nothing is ever sent outside the sending hours.
+- **Set the send time.** Settings → **Sending** → *Change the send time and sending hours*. Reminders
+  start at that hour, and nothing is ever sent outside the sending hours. These are the defaults for every
+  customer; one customer can have their own (see *Each customer's page*).
 - **Bill PDFs (optional).** If you also export bills as PDFs from Busy, upload them under *Bill PDFs from Busy*.
   They are matched by the bill number in the file name. Without them, the app makes a neat one-page bill
   with a UPI QR code.
 
 ## Recording a payment
 
-Open the customer (Customers tab, search by name, shop or number), then **Record a payment**:
+Open the customer (Customers tab, search by name, shop or number), then **Record payment** (or the **Payments** card):
 
 1. Enter the amount, how it was paid and the date.
 2. Under **Which bills does it pay?**, tick the bills and adjust the split if needed.
@@ -53,20 +60,38 @@ Reminders go out automatically. Each customer gets **one message** that covers a
 is due now and the total balance, always after part payments. Nobody gets more than one automatic reminder
 a day.
 
-On a customer's page you can also:
+**Pause all sending** under Settings → Sending stops everything automatic at once. Use it if anything ever
+looks wrong.
 
-- **Send reminder now**: goes straight away.
-- **Remind on a date and time**: for example "call back on the 5th". Tick *They promised to pay by this date*
-  if they promised: if nothing comes in by then, it shows under Needs you.
-- **Pause reminders** for just this customer (for example during a talk about the price).
-- **Mark as disputed** on one bill: it is left out of reminders until you clear the dispute.
+## Each customer's page
 
-**Pause all sending** on Settings stops everything automatic at once. Use it if anything ever looks wrong.
+The top has their phone, what they owe and quick buttons: **Call**, **WhatsApp**, **Send reminder now** and
+**Record payment**. Below are cards, each opening its own page:
+
+- **Messages**: what is waiting to go out and what was sent, with the text, the mode of sending and the
+  time. Tap a message to see it in full.
+  - A message still **waiting** can be changed: its **send time**, **mode of sending**, the **amount** it
+    asks for and the **pay-by date** in it. The wording stays the approved template. You can also send it now
+    or cancel it.
+  - **Change** next to the next *Automatic* reminder turns that planned reminder into a waiting message you can
+    change in the same way. It is still sent only once.
+  - **Remind on a date and time**: for example "call back on the 5th". Tick *They promised to pay by this
+    date* if they promised: if nothing comes in by then, it shows under Needs you.
+- **Bills**: unpaid and paid bills, the PDF, **Send bill**, and **Mark as disputed** (left out of reminders
+  until you clear it).
+- **Payments**: record a payment, use credit, and remove a payment entered by mistake.
+- **How and when we send**: settings for just this customer. Each one says what the default from Settings
+  is, and *Use default* goes back to it.
+  - **Mode of sending**: WhatsApp Business, the demo phone or Telegram.
+  - **Time of day**: the hour their reminders go out.
+  - **Reminder days**: the usual schedule, or their own steps (it starts as a copy you can change).
+  - **Pause reminders** for just this customer (for example during a talk about the price).
+- **Contact details**: name, numbers, area, salesman, and whether they agreed to offers.
 
 ## Bills on WhatsApp
 
 After an upload from Busy, each new bill is sent to the customer about 30 minutes later, with the PDF
-attached. To send one by hand, use **Send bill** next to the bill on the customer's page. You can switch
+attached. To send one by hand, use **Send bill** on the customer's **Bills** page. You can switch
 the automatic part off under Settings → Bills on WhatsApp.
 
 ## When someone pays everything
@@ -76,7 +101,7 @@ invitation to order with your current catalogue. If they order before that, the 
 Change this under Settings → After full payment.
 
 The invitation is an offer, so it only goes to customers who **agreed to offers and catalogues**. Tick that
-on the customer's page under *Contact and reminder settings*, and write how they agreed (for example "said
+on the customer's **Contact details** page, and write how they agreed (for example "said
 yes on the phone, 12 Nov").
 
 ## Promotions
@@ -102,7 +127,8 @@ Only send offers to people who agreed to them. WhatsApp blocks numbers that cust
 
 ## The Messages tab
 
-Every message the app has sent or will send is listed here.
+The latest messages sent and the latest replies. **See all** opens the full list of sent messages, which you
+can filter by mode of sending and status; tap one to see it in full.
 
 | It says | Meaning |
 |---|---|
@@ -122,17 +148,23 @@ If a customer writes **STOP**, the app stops all messages to them (**START** tur
 Until WhatsApp is connected, the app runs in **test mode**: every message is written and listed, but nothing
 is sent. Use the first week this way and check the Messages page: right people, right amounts, right days?
 
-When WhatsApp is connected, go to Settings → **Who gets real messages**. Choose *Only these numbers* and add
+When WhatsApp is connected, go to Settings → Sending → **Who gets real messages**. Choose *Only these numbers* and add
 your own number and a few friendly customers. After a few good days, switch to *Everyone*.
 
 ## Demo channels: a spare WhatsApp number and Telegram
 
 Before the WhatsApp Business account is ready, the app can also send from a **spare WhatsApp number**
-(logged in by scanning a QR code under Settings → *Channels*) or a **Telegram bot**. They are for testing
+or a **Telegram bot**. They are for testing
 and showing the app; the spare number can be banned by WhatsApp, so never use your business number for it.
 
-- Each customer's page has **How we reach them**: the channel to use, their Telegram invite link and QR
-  code, and whether the spare number may write to them yet (they must send it “hi” first).
+- **Linking the spare phone:** Settings → **Channels and devices**. On the spare phone open WhatsApp →
+  Settings → **Linked devices** → **Link a device** and point it at the QR code. The page shows **Connected**
+  by itself. *Unlink the demo phone* logs it out.
+- **Telegram:** on a customer's **How and when we send** page, press **Connect** next to Telegram. Only then is their
+  invite made: a link, a QR code to scan, *Copy link* and *Share by WhatsApp*. Once they press Start in the
+  bot, they are connected. Settings → Channels and devices lists who still needs an invite.
+- The spare number writes only to people who sent it “hi” first; the customer's sending page shows whether
+  it may write to them yet.
 - Pages update by themselves while open (the **Live** dot): you see messages being sent, delivered and
   read.
 - Replies to the spare number or the bot are not kept or shown (only STOP / START are acted on). Replies
@@ -143,9 +175,9 @@ The full setup and a short demo script are in `docs/demo-channels.md`.
 ## When something looks wrong
 
 - **A customer didn't get a reminder.** Open their page. The badge at the top shows if they opted out or are
-  paused, or have no number. Their messages list shows "Not sent" with the reason.
-- **"Failed: not on WhatsApp".** That number has no WhatsApp. Correct the number on the customer's page,
+  paused, or have no number. Their **Messages** page shows "Not sent" with the reason.
+- **"Failed: not on WhatsApp".** That number has no WhatsApp. Correct the number on the customer's **Contact details** page,
   or phone them.
-- **Amounts look wrong.** Check the last upload (Settings → Your data), and the payments on the customer's
+- **Amounts look wrong.** Check the last upload (Settings → Busy uploads), and the payments on the customer's
   page.
 - **Anything else.** Press **Pause all sending** first, then look. Nothing goes out while it is paused.

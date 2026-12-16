@@ -1,0 +1,36 @@
+{#- The "Going out today" card body. Set `limit` before including: Today shows the first few, /today/outgoing shows all. -#}
+{% import "_ui.html" as ui with context %}
+<div class="card-head">
+  <h2 id="outgoing">{{ ui.icon('send') }}Going out today</h2>
+  <span class="status-line small muted">
+    {% if v.status.paused %}<span class="badge paused">Paused</span>{% elif v.status.test_mode %}<span class="badge dryrun">Test mode</span>{% elif v.status.live_for_test_group %}<span class="badge dryrun">Test group only</span>{% else %}<span class="badge ok">Automatic</span>{% endif %}
+  </span>
+</div>
+<p class="muted small">{{ v.status.summary }}.{% if v.status.test_mode %} Test mode: messages are recorded but not actually sent on WhatsApp.{% elif v.status.live_for_test_group %} Only your test group gets real messages; the rest are recorded but not sent (<a href="/settings/sending#test-group">change</a>).{% endif %}</p>
+{% set states = {'sent':'ok','failed':'failed','skipped':'skipped','waiting':'pending','paused':'paused','cancelled':'info'} %}
+{% set names = {'sent':'Sent','failed':'Failed','skipped':'Not sent','waiting':'Waiting','paused':'Paused','cancelled':'Not needed'} %}
+{% if v.outgoing %}
+<ul class="list">
+  {% for o in v.outgoing[:limit] %}
+  <li>
+    {{ ui.avatar(o.customer.display_name) }}
+    <div class="grow">
+      <div class="title">{% if o.message_id %}<a href="/messages/{{ o.message_id }}">{{ o.customer.display_name }}</a>{% else %}<a href="/customers/{{ o.customer.id }}/messages">{{ o.customer.display_name }}</a>{% endif %}</div>
+      <div class="muted small line-1">{{ o.label }} · {{ o.note }}</div>
+    </div>
+    <div class="end">
+      {% if o.amount %}<div class="money">₹{{ o.amount | inr }}</div>{% endif %}
+      <span class="badge {{ states[o.state] }}">{{ names[o.state] }}</span>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% if v.outgoing | length > limit %}<a class="see-all" href="/today/outgoing">See all ({{ v.outgoing | length }}) {{ ui.icon('chevron') }}</a>{% endif %}
+{% else %}
+{{ ui.empty('messages', 'Nothing to send today.') }}
+{% endif %}
+{% if not v.status.paused %}
+<form method="post" action="/reminders/run" class="section">{{ csrf_input(request) }}
+  <button class="secondary">{{ ui.icon('play') }} {{ 'Send now instead of waiting' if v.has_waiting else 'Run the scheduler now' }}</button>
+</form>
+{% endif %}

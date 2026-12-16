@@ -13,7 +13,9 @@ from tests.conftest import csrf_from
 SAMPLE_CSV = Path(__file__).resolve().parent.parent / "sample_data" / "outstanding_sample.csv"
 
 PAGES = ["/", "/customers", "/customers?q=sharma", "/customers?missing=phone", "/import", "/messages", "/call-list",
-         "/call-list?days=0", "/settings", "/rules", "/promotions", "/promotions/new", "/products", "/catalogues", "/leads"]
+         "/call-list?days=0", "/settings", "/rules",
+         "/today/needs", "/today/outgoing", "/today/detail", "/messages/sent", "/messages/sent?channel=dryrun&status=failed&page=3",
+         "/messages/replies", "/settings/sending", "/settings/channels", "/settings/bills", "/settings/after", "/settings/promotions", "/promotions", "/promotions/new", "/products", "/catalogues", "/leads"]
 
 
 @pytest.fixture
@@ -178,7 +180,8 @@ def test_today_all_clear_when_nothing_needs_attention(logged_in, db):
 
 def test_nav_marks_current_section(logged_in, data):
     for url, label in [("/", "Today"), ("/customers", "Customers"), ("/call-list", "Customers"),
-                       ("/messages", "Messages"), ("/settings", "Settings"), ("/rules", "Settings"), ("/import", "Settings")]:
+                       ("/messages", "Messages"), ("/settings", "Settings"), ("/rules", "Settings"), ("/import", "Settings"),
+                       ("/today/detail", "Today"), ("/messages/sent", "Messages"), ("/settings/channels", "Settings")]:
         html = logged_in.get(url).text
         current = html.split('aria-current="page"', 1)[1][:400]
         assert f"<span>{label}</span>" in current, url

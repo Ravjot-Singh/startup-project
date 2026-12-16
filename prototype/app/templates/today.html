@@ -56,147 +56,16 @@
   </div>
   {% if not v.needs_count %}
   {{ ui.empty('clear', 'All clear. Nothing needs you right now.', 'Sit back: reminders are going out on their own.') }}
-  {% else %}
-  <ul class="list">
-    {% for m in v.replies %}
-    <li class="rail">
-      {{ ui.avatar(m.customer.display_name if m.customer else m.phone) }}
-      <div class="grow">
-        <div class="title">{% if m.customer %}<a href="/customers/{{ m.customer.id }}">{{ m.customer.display_name }}</a>{% else %}+{{ m.phone }}{% endif %} replied</div>
-        <div class="muted small">“{{ m.text | truncate(120) }}” · {{ m.received_at | when(v.today) }} {{ m.received_at.strftime('%H:%M') }}</div>
-      </div>
-      <form method="post" action="/replies/{{ m.id }}/handled" class="end">{{ csrf_input(request) }}
-        <input type="hidden" name="next" value="/">
-        <button class="secondary">Done</button>
-      </form>
-    </li>
-    {% endfor %}
-    {% if v.replies_count > v.replies | length %}
-    <li><a href="/messages#replies">See all {{ v.replies_count }} replies</a></li>
-    {% endif %}
-    {% for l in v.failed %}
-    <li class="rail rail-danger">
-      <span class="item-icon danger">{{ ui.icon('alert') }}</span>
-      <div class="grow">
-        <div class="title">Message to <a href="/customers/{{ l.customer.id }}">{{ l.customer.display_name }}</a> failed</div>
-        <div class="muted small">{{ l.error or 'No reason given' }} · {{ l.run_date | when(v.today) }}</div>
-      </div>
-      <span class="badge failed end">Failed</span>
-    </li>
-    {% endfor %}
-    {% for pr in v.promises %}
-    <li class="rail rail-warn">
-      <span class="item-icon warn">{{ ui.icon('calendar') }}</span>
-      <div class="grow">
-        <div class="title"><a href="/customers/{{ pr.message.customer.id }}">{{ pr.message.customer.display_name }}</a> promised to pay {{ pr.message.run_date | when_phrase(v.today, 'by') }}</div>
-        <div class="muted small">Still owes ₹{{ pr.owed | inr }} and nothing has come in since.{% if pr.message.note %} Note: {{ pr.message.note }}{% endif %}</div>
-      </div>
-      <form method="post" action="/messages/{{ pr.message.id }}/promise-done" class="end">{{ csrf_input(request) }}
-        <button class="secondary">Done</button>
-      </form>
-    </li>
-    {% endfor %}
-    {% if v.invites_without_catalogue %}
-    <li class="rail">
-      <span class="item-icon">{{ ui.icon('file') }}</span>
-      <div class="grow">
-        <div class="title">{{ v.invites_without_catalogue }} reorder invite{{ 's are' if v.invites_without_catalogue != 1 else ' is' }} waiting for a catalogue</div>
-        <div class="muted small">Upload your catalogue PDF so it can be sent with them.</div>
-      </div>
-      <a class="btn secondary end" href="/settings/after">Upload catalogue</a>
-    </li>
-    {% endif %}
-    {% if v.to_call_count %}
-    <li class="rail rail-warn">
-      <span class="item-icon warn">{{ ui.icon('phone') }}</span>
-      <div class="grow">
-        <div class="title">{{ v.to_call_count }} customer{{ 's are' if v.to_call_count != 1 else ' is' }} 15+ days overdue. A call may help.</div>
-        <div class="muted small">
-          {% for r in v.to_call %}{{ r.customer.display_name }} (₹{{ r.total | inr }}, {{ r.max_overdue }} days){{ ', ' if not loop.last }}{% endfor %}{% if v.to_call_count > 3 %} and {{ v.to_call_count - 3 }} more{% endif %}
-        </div>
-      </div>
-      <a class="btn secondary end" href="/call-list">Call list</a>
-    </li>
-    {% endif %}
-    {% if v.no_phone_count %}
-    <li class="rail rail-danger">
-      <span class="item-icon danger">{{ ui.icon('user') }}</span>
-      <div class="grow">
-        <div class="title">{{ v.no_phone_count }} customer{{ 's' if v.no_phone_count != 1 }} with dues {{ 'have' if v.no_phone_count != 1 else 'has' }} no WhatsApp number</div>
-        <div class="muted small">They won't get reminders until a number is added.</div>
-      </div>
-      <a class="btn secondary end" href="/customers?missing=phone">Add numbers</a>
-    </li>
-    {% endif %}
-  </ul>
-  {% endif %}
+  {% else %}{% set limit = 3 %}{% include "_today_needs.html" %}{% endif %}
 </section>
 
 <section class="card section" aria-labelledby="outgoing" id="live-outgoing" data-live>
-  <div class="card-head">
-    <h2 id="outgoing">{{ ui.icon('send') }}Going out today</h2>
-    <span class="status-line small muted">
-      {% if v.status.paused %}<span class="badge paused">Paused</span>{% elif v.status.test_mode %}<span class="badge dryrun">Test mode</span>{% elif v.status.live_for_test_group %}<span class="badge dryrun">Test group only</span>{% else %}<span class="badge ok">Automatic</span>{% endif %}
-    </span>
-  </div>
-  <p class="muted small">{{ v.status.summary }}.{% if v.status.test_mode %} Test mode: messages are recorded but not actually sent on WhatsApp.{% elif v.status.live_for_test_group %} Only your test group gets real messages; the rest are recorded but not sent (<a href="/settings/sending#test-group">change</a>).{% endif %}</p>
-  {% if v.outgoing %}
-  <ul class="list">
-    {% for o in v.outgoing %}
-    <li>
-      {{ ui.avatar(o.customer.display_name) }}
-      <div class="grow">
-        <div class="title"><a href="/customers/{{ o.customer.id }}">{{ o.customer.display_name }}</a></div>
-        <div class="muted small">{{ o.label }} · {{ o.note }}</div>
-      </div>
-      <div class="end">
-        {% if o.amount %}<div class="money">₹{{ o.amount | inr }}</div>{% endif %}
-        <span class="badge {{ {'sent':'ok','failed':'failed','skipped':'skipped','waiting':'pending','paused':'paused','cancelled':'info'}[o.state] }}">{{ {'sent':'Sent','failed':'Failed','skipped':'Not sent','waiting':'Waiting','paused':'Paused','cancelled':'Not needed'}[o.state] }}</span>
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  {{ ui.empty('messages', 'Nothing to send today.') }}
-  {% endif %}
-  {% if not v.status.paused %}
-  <form method="post" action="/reminders/run" class="section">{{ csrf_input(request) }}
-    <button class="secondary">{{ ui.icon('play') }} {{ 'Send now instead of waiting' if v.has_waiting else 'Run the scheduler now' }}</button>
-  </form>
-  {% endif %}
+  {% set limit = 3 %}{% include "_today_outgoing.html" %}
 </section>
 
-<details class="card section">
-  <summary>More detail: how late are payments, and who owes most</summary>
-  <div class="stack">
-    <table>
-      <caption>How late payments are</caption>
-      <thead><tr><th scope="col">Lateness</th><th scope="col" class="num">Amount</th><th scope="col"><span class="sr-only">Share</span></th></tr></thead>
-      <tbody>
-      {% set maxb = (v.buckets.values() | max) or 1 %}
-      {% for label, amt in v.buckets.items() %}
-      <tr>
-        <td>{{ label }}</td>
-        <td class="num">₹{{ amt | inr }}</td>
-        <td style="width:40%"><div class="bar-track" aria-hidden="true"><div class="bar" style="width: {{ (amt / maxb * 100) | round(1) }}%"></div></div></td>
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    <table class="cards">
-      <caption>Who owes most</caption>
-      <thead><tr><th scope="col">Customer</th><th scope="col">Area</th><th scope="col" class="num">Due</th></tr></thead>
-      <tbody>
-      {% for r in v.top %}
-      <tr>
-        <td class="primary"><a href="/customers/{{ r.customer.id }}">{{ r.customer.display_name }}</a></td>
-        <td data-label="Area">{{ r.customer.area or '—' }}</td>
-        <td data-label="Due" class="num">₹{{ r.total | inr }}</td>
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</details>
+<nav class="summary-grid section" aria-label="More">
+  {{ ui.summary_card("/today/detail", "list", "More detail", "How late payments are, and who owes most") }}
+  {{ ui.summary_card("/call-list", "phone", "Call list", (v.to_call_count ~ " customer" ~ ('s' if v.to_call_count != 1) ~ " 15+ days overdue") if v.to_call_count else "Nobody is 15+ days overdue") }}
+</nav>
 {% endif %}
 {% endblock %}

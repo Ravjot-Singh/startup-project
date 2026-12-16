@@ -57,7 +57,7 @@ This needs things only the business owner can do. Start early: verification and 
    - Callback URL: `https://<service>.onrender.com/webhooks/whatsapp`
    - Verify token: the same `META_WA_VERIFY_TOKEN`
    - Then **Manage** → subscribe to **messages**.
-8. **Before switching on**, in the app go to Settings → **Who gets real messages** → *Only these numbers*.
+8. **Before switching on**, in the app go to Settings → Sending → **Who gets real messages** → *Only these numbers*.
    Add your own number and one or two family members, then Save.
 9. **Switch on.** On Render set `WHATSAPP_PROVIDER` = `meta` and save; it restarts. Then run
    `python -m app.check` (Render Shell, or on your computer with the same values). It should say
@@ -71,7 +71,7 @@ whether the messages read well.
 
 ## 4. Everyone
 
-Settings → Who gets real messages → **Everyone** → Save.
+Settings → Sending → Who gets real messages → **Everyone** → Save.
 
 For the first weeks:
 
@@ -83,7 +83,7 @@ For the first weeks:
 
 ## If something goes wrong
 
-- **Stop everything at once:** Settings → **Pause all sending**. Nothing automatic goes out until you
+- **Stop everything at once:** Settings → Sending → **Pause all sending**. Nothing automatic goes out until you
   resume.
 - **Back to test mode:** set `WHATSAPP_PROVIDER` to `dryrun` on Render.
 - **Messages fail:** the Messages page shows Meta's reason. Common ones:

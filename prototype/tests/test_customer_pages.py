@@ -1,6 +1,6 @@
 """The customer's section pages and the page for one message: what the owner can change from them."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from app import clock
@@ -103,3 +103,26 @@ def test_change_the_next_automatic_reminder(logged_in, db, data):
 def test_message_ids_only_match_numbers(logged_in):
     assert logged_in.get("/messages/abc").status_code == 404
     assert logged_in.get("/messages/99999").status_code == 404
+
+
+def test_today_and_messages_show_short_lists_that_open_in_full(logged_in, db):
+    from app.models import Customer, Invoice, Message
+
+    names = [f"Shop {i}" for i in range(5)]
+    for i, name in enumerate(names):
+        c = Customer(name=name, shop_name=name, phone=f"91980000010{i}")
+        db.add(Invoice(customer=c, invoice_no=f"S{i}", invoice_date=date(2026, 11, 1), due_date=date(2026, 11, 5), amount=Decimal(100)))
+        db.add(Message(customer=c, kind="reminder", run_date=clock.today(), status="failed", channel="telegram", error="blocked"))
+    db.commit()
+    today = logged_in.get("/").text
+    assert 'href="/today/needs"' in today and 'href="/today/detail"' in today and "More detail" in today
+    full = logged_in.get("/today/needs").text
+    assert all(f"Message to {n} failed" in full for n in names)
+    assert sum(f"Message to {n} failed" in today for n in names) == 3
+
+    page = logged_in.get("/messages").text
+    m = db.query(Message).order_by(Message.id.desc()).first()
+    assert f'href="/messages/{m.id}"' in page and 'href="/messages/sent"' in page
+    assert "Shop 0" in logged_in.get("/messages/sent?channel=telegram&status=failed").text
+    assert "Shop 0" not in logged_in.get("/messages/sent?channel=waweb").text
+    assert logged_in.get("/today/nothing").status_code == 404

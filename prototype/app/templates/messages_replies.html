@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Replies · Messages{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+{{ ui.back("/messages", "Messages") }}
+<div class="page-head"><div><h1>Replies from customers</h1>
+  <p class="muted">What customers wrote back on WhatsApp Business, newest first.</p></div></div>
+<section class="card" aria-label="Replies" id="live-replies" data-live>
+  {% if replies %}{% include "_reply_rows.html" %}
+  {% else %}{{ ui.empty('messages', 'No replies yet.', 'When a customer writes back on WhatsApp Business, it shows up here.') }}{% endif %}
+</section>
+{% endblock %}

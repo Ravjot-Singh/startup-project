@@ -1,0 +1,16 @@
+{#- Sent messages as rows: who, first line of the text, mode, time and status. Each opens the message's own page. -#}
+{% import "_ui.html" as ui with context %}
+<ul class="list">
+  {% for l in logs %}
+  <li>
+    {{ ui.avatar(l.customer.display_name) }}
+    <div class="grow">
+      <div class="title"><a href="/messages/{{ l.id }}">{{ l.customer.display_name }}</a></div>
+      <div class="muted small line-1 chan-line">{% if l.channel %}{{ ui.channel_icon(l.channel) }} {{ l.channel | channel_label }} · {% endif %}{{ l | message_label }}{% if l.amount_due %} · ₹{{ l.amount_due | inr }}{% endif %} · {% set t = l.sent_at or l.scheduled_for %}{% if t %}{{ ui.at_time(t, today) }}{% else %}{{ l.run_date | when(today) }}{% endif %}</div>
+      {% if l.message_preview %}<div class="small line-1">{{ l.message_preview }}</div>{% endif %}
+      {% if l.error %}<div class="muted small line-1">{{ l.error }}</div>{% endif %}
+    </div>
+    <span class="badge {{ l.status }}" data-status-for="{{ l.id }}">{{ l.status | status_label }}</span>
+  </li>
+  {% endfor %}
+</ul>

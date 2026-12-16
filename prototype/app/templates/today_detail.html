@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}More detail · Today{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+{{ ui.back("/", "Today") }}
+<div class="page-head"><div><h1>More detail</h1>
+  <p class="muted">How late payments are, and who owes most.</p></div></div>
+<section class="card" aria-labelledby="late-h">
+  <h2 id="late-h">{{ ui.icon('clock') }}How late payments are</h2>
+  <table>
+    <thead><tr><th scope="col">Lateness</th><th scope="col" class="num">Amount</th><th scope="col"><span class="sr-only">Share</span></th></tr></thead>
+    <tbody>
+    {% set maxb = (v.buckets.values() | max) or 1 %}
+    {% for label, amt in v.buckets.items() %}
+    <tr>
+      <td>{{ label }}</td>
+      <td class="num">₹{{ amt | inr }}</td>
+      <td style="width:40%"><div class="bar-track" aria-hidden="true"><div class="bar" style="width: {{ (amt / maxb * 100) | round(1) }}%"></div></div></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="card section" aria-labelledby="top-h">
+  <h2 id="top-h">{{ ui.icon('rupee') }}Who owes most</h2>
+  {% if v.top %}
+  <table class="cards">
+    <thead><tr><th scope="col">Customer</th><th scope="col">Area</th><th scope="col" class="num">Due</th></tr></thead>
+    <tbody>
+    {% for r in v.top %}
+    <tr>
+      <td class="primary"><a href="/customers/{{ r.customer.id }}">{{ r.customer.display_name }}</a></td>
+      <td data-label="Area">{{ r.customer.area or '—' }}</td>
+      <td data-label="Due" class="num">₹{{ r.total | inr }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}{{ ui.empty('clear', 'Nobody owes anything.') }}{% endif %}
+</section>
+{% endblock %}

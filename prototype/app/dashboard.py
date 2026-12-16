@@ -46,6 +46,7 @@ class OutgoingItem:
     amount: Decimal
     state: str       # "sent" | "failed" | "skipped" | "waiting" | "paused" | "cancelled"
     note: str
+    message_id: int | None = None   # None for a reminder that is only planned so far
 
 
 @dataclass
@@ -151,6 +152,7 @@ def _outgoing(db: Session, status: SendingStatus, now: datetime, balances: dict[
     seen_ids = set()
     for m in todays:
         seen_ids.add(m.id)
+        before = len(items)
         if m.is_sent or m.status == FAILED:
             amount = m.amount_due
         elif m.kind == "bill" and m.invoice is not None:
@@ -175,6 +177,8 @@ def _outgoing(db: Session, status: SendingStatus, now: datetime, balances: dict[
             if m.kind == KIND_ONE_OFF and m.note:
                 note += f" · {m.note}"
             items.append(OutgoingItem(m.customer, _label(m), amount, state, note))
+        if len(items) > before:
+            items[-1].message_id = m.id
 
     for p in plan_reminders(db, today):
         if p.existing:

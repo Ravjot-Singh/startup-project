@@ -115,6 +115,14 @@ def today_page(request: Request, db: Session = Depends(get_db), user: str = Depe
     return render(request, "today.html", {"v": build_today(db, clock.now())})
 
 
+@router.get("/today/{part}", response_class=HTMLResponse)
+def today_part(part: str, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    """The full lists behind Today's short cards: needs, outgoing, detail."""
+    if part not in ("needs", "outgoing", "detail"):
+        _404()
+    return render(request, f"today_{part}.html", {"v": build_today(db, clock.now())})
+
+
 @router.post("/reminders/run")
 def run_now(request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
     s = run_reminders(db, get_provider(db))
@@ -406,14 +414,48 @@ def call_list_page(request: Request, days: int = 15, area: str = "", db: Session
 
 # ---------- messages ----------
 
+SENT_PAGE_SIZE = 50
+
+
+def _sent_query(channel: str = "", status: str = ""):
+    q = select(Message).options(joinedload(Message.customer)).where(Message.status != QUEUED)
+    if channel:
+        q = q.where(Message.channel == channel)
+    if status:
+        q = q.where(Message.status == status)
+    return q
+
+
 @router.get("/messages", response_class=HTMLResponse)
 def messages(request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
-    logs = db.scalars(
-        select(Message).options(joinedload(Message.customer)).where(Message.status != QUEUED)
-        .order_by(Message.id.desc()).limit(200)
-    ).all()
-    replies = db.scalars(select(InboundMessage).options(joinedload(InboundMessage.customer)).order_by(InboundMessage.id.desc()).limit(50)).all()
-    return render(request, "messages.html", {"logs": logs, "replies": replies, "status": sending_status(db)})
+    logs = db.scalars(_sent_query().order_by(Message.id.desc()).limit(5)).all()
+    sent_count = db.scalar(select(func.count()).select_from(_sent_query().subquery()))
+    reply_q = select(InboundMessage).options(joinedload(InboundMessage.customer))
+    replies = db.scalars(reply_q.order_by(InboundMessage.id.desc()).limit(3)).all()
+    replies_count = db.scalar(select(func.count()).select_from(InboundMessage))
+    return render(request, "messages.html", {"logs": logs, "sent_count": sent_count or 0, "replies": replies,
+                                             "replies_count": replies_count or 0, "status": sending_status(db)})
+
+
+@router.get("/messages/replies", response_class=HTMLResponse)
+def messages_replies(request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    replies = db.scalars(select(InboundMessage).options(joinedload(InboundMessage.customer))
+                         .order_by(InboundMessage.id.desc()).limit(200)).all()
+    return render(request, "messages_replies.html", {"replies": replies})
+
+
+@router.get("/messages/sent", response_class=HTMLResponse)
+def messages_sent(request: Request, channel: str = "", status: str = "", page: int = 1,
+                  db: Session = Depends(get_db), user: str = Depends(require_login)):
+    page = max(page, 1)
+    q = _sent_query(channel, status)
+    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
+    logs = db.scalars(q.order_by(Message.id.desc()).offset((page - 1) * SENT_PAGE_SIZE).limit(SENT_PAGE_SIZE)).all()
+    channels = [c for (c,) in db.execute(select(Message.channel).where(Message.channel.is_not(None)).distinct()) if c]
+    statuses = [st for (st,) in db.execute(select(Message.status).where(Message.status != QUEUED).distinct()) if st]
+    return render(request, "messages_sent.html", {
+        "logs": logs, "total": total, "page": page, "pages": max(1, -(-total // SENT_PAGE_SIZE)),
+        "channel": channel, "status": status, "channels": sorted(channels), "statuses": sorted(statuses)})
 
 
 @router.get("/reminders")

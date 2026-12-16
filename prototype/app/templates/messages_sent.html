@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Sent · Messages{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+{{ ui.back("/messages", "Messages") }}
+<div class="page-head"><div><h1>Sent messages</h1>
+  <p class="muted">{{ total }} message{{ 's' if total != 1 }}{% if channel or status %} matching{% endif %}. Tap a name to see the full message.</p></div></div>
+
+<form method="get" class="card filters" aria-label="Filter">
+  <div class="form-grid">
+    <div class="field"><label for="f-channel">Mode of sending</label>
+      <select id="f-channel" name="channel" onchange="this.form.submit()">
+        <option value="">All</option>
+        {% for c in channels %}<option value="{{ c }}" {{ 'selected' if c == channel }}>{{ c | channel_label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label for="f-status">Status</label>
+      <select id="f-status" name="status" onchange="this.form.submit()">
+        <option value="">All</option>
+        {% for st in statuses %}<option value="{{ st }}" {{ 'selected' if st == status }}>{{ st | status_label }}</option>{% endfor %}
+      </select>
+    </div>
+  </div>
+  <noscript><button class="secondary">Show</button></noscript>
+</form>
+
+<section class="card section" aria-label="Sent messages" id="live-sent" data-live>
+  {% if logs %}{% include "_message_rows.html" %}
+  {% else %}{{ ui.empty('messages', 'Nothing here.' if (channel or status) else 'No reminders sent yet.') }}{% endif %}
+  {% if pages > 1 %}
+  {% set qs = ('&channel=' ~ channel if channel else '') ~ ('&status=' ~ status if status else '') %}
+  <nav class="pager" aria-label="Pages">
+    {% if page > 1 %}<a class="btn secondary" href="?page={{ page - 1 }}{{ qs }}">Newer</a>{% endif %}
+    <span class="muted small">Page {{ page }} of {{ pages }}</span>
+    {% if page < pages %}<a class="btn secondary" href="?page={{ page + 1 }}{{ qs }}">Older</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

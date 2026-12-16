@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Needs you · Today{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+{{ ui.back("/", "Today") }}
+<div class="page-head"><div><h1>Needs you</h1>
+  <p class="muted">Everything waiting for you to read, call or fix.</p></div></div>
+<section class="card" aria-label="Needs you" id="live-needs" data-live>
+  {% if not v.needs_count %}
+  {{ ui.empty('clear', 'All clear. Nothing needs you right now.', 'Sit back: reminders are going out on their own.') }}
+  {% else %}{% set limit = 1000 %}{% include "_today_needs.html" %}{% endif %}
+</section>
+{% endblock %}

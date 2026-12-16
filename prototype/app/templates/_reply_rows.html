@@ -1,0 +1,18 @@
+{#- Replies from customers, newest first, each with a Done button until handled. -#}
+{% import "_ui.html" as ui with context %}
+<ul class="list">
+  {% for m in replies %}
+  <li>
+    {{ ui.avatar(m.customer.display_name if m.customer else m.phone) }}
+    <div class="grow">
+      <div class="title">{% if m.customer %}<a href="/customers/{{ m.customer.id }}/messages">{{ m.customer.display_name }}</a>{% else %}+{{ m.phone }}{% endif %}</div>
+      <div class="message-text">{{ m.text }}</div>
+      <div class="muted small">{{ m.received_at | when(today) }} {{ m.received_at.strftime('%H:%M') }}</div>
+    </div>
+    {% if not m.handled %}
+    <form method="post" action="/replies/{{ m.id }}/handled" class="end">{{ csrf_input(request) }}
+      <input type="hidden" name="next" value="{{ request.url.path }}"><button class="secondary">Done</button></form>
+    {% else %}<span class="muted small end">Done</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>

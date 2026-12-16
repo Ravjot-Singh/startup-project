@@ -9,47 +9,25 @@
   </div>
 </div>
 
-<section class="card" aria-labelledby="replies" id="live-replies" data-live>
-  <h2 id="replies">{{ ui.icon('chat') }}Replies from customers</h2>
-  {% if replies %}
-  <ul class="list">
-    {% for m in replies %}
-    <li>
-      {{ ui.avatar(m.customer.display_name if m.customer else m.phone) }}
-      <div class="grow">
-        <div class="title">{% if m.customer %}<a href="/customers/{{ m.customer.id }}">{{ m.customer.display_name }}</a>{% else %}+{{ m.phone }}{% endif %}</div>
-        <div class="message-text">{{ m.text }}</div>
-        <div class="muted small">{{ m.received_at | when(today) }} {{ m.received_at.strftime('%H:%M') }}</div>
-      </div>
-      {% if not m.handled %}
-      <form method="post" action="/replies/{{ m.id }}/handled" class="end">{{ csrf_input(request) }}<button class="secondary">Done</button></form>
-      {% else %}<span class="muted small end">Done</span>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}{{ ui.empty('messages', 'No replies yet.', 'When a customer writes back on WhatsApp Business, it shows up here.') }}{% endif %}
+<section class="card" aria-labelledby="sentlog" id="live-sent" data-live>
+  <div class="card-head">
+    <h2 id="sentlog">{{ ui.icon('send') }}Sent</h2>
+    {% if sent_count %}<span class="badge info">{{ sent_count }}</span>{% endif %}
+  </div>
+  {% if logs %}
+  {% include "_message_rows.html" %}
+  <a class="see-all" href="/messages/sent">See all ({{ sent_count }}) {{ ui.icon('chevron') }}</a>
+  {% else %}{{ ui.empty('messages', 'No reminders sent yet.') }}{% endif %}
 </section>
 
-<section class="card section" aria-labelledby="sentlog" id="live-sent" data-live>
-  <h2 id="sentlog">{{ ui.icon('send') }}Sent reminders</h2>
-  {% if logs %}
-  <ul class="list">
-    {% for l in logs %}
-    <li>
-      {{ ui.avatar(l.customer.display_name) }}
-      <div class="grow">
-        <div class="title"><a href="/customers/{{ l.customer.id }}">{{ l.customer.display_name }}</a></div>
-        <details data-key="m{{ l.id }}">
-          <summary class="small">{{ l.run_date | when(today) }} · {{ l | message_label }} · ₹{{ l.amount_due | inr }}</summary>
-          <div class="message-text">{{ l.message_preview }}</div>
-        </details>
-        {% if l.error %}<div class="muted small">{{ l.error }}</div>{% endif %}
-      </div>
-      <span class="end chan-label small muted">{{ ui.channel_icon(l.channel) }}<span>{{ l.channel | channel_label }}</span></span>
-      <span class="badge {{ l.status }}" data-status-for="{{ l.id }}">{{ l.status | status_label }}</span>
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}{{ ui.empty('messages', 'No reminders sent yet.') }}{% endif %}
+<section class="card section" aria-labelledby="replies" id="live-replies" data-live>
+  <div class="card-head">
+    <h2 id="replies">{{ ui.icon('chat') }}Replies from customers</h2>
+    {% if replies_count %}<span class="badge info">{{ replies_count }}</span>{% endif %}
+  </div>
+  {% if replies %}
+  {% include "_reply_rows.html" %}
+  {% if replies_count > replies | length %}<a class="see-all" href="/messages/replies">See all ({{ replies_count }}) {{ ui.icon('chevron') }}</a>{% endif %}
+  {% else %}{{ ui.empty('messages', 'No replies yet.', 'When a customer writes back on WhatsApp Business, it shows up here.') }}{% endif %}
 </section>
 {% endblock %}

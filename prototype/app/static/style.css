@@ -482,3 +482,18 @@ dl.facts { margin: 0; display: grid; gap: 2px; }
 @media (max-width: 640px) { .tg-invite { grid-template-columns: 1fr; } .tg-invite img.qr { margin: 0 auto; } }
 .sub-head .chan { width: 48px; height: 48px; border-radius: 16px; }
 .sub-head .chan .icon { width: 26px; height: 26px; }
+
+/* "See all (n)" under a short list: opens the full list on its own page */
+.see-all { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; margin-top: 8px;
+  border-radius: 12px; background: var(--surface-2); text-decoration: none; }
+.see-all:hover { background: var(--accent-soft); }
+.see-all .icon { width: 18px; height: 18px; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
+/* Phones: a row's button drops under its text instead of squeezing it */
+@media (max-width: 560px) {
+  .list > li:has(> a.btn.end) { flex-wrap: wrap; }
+  .list > li > a.btn.end { margin-left: 58px; }
+  .list > li:has(> a.btn.end) > .grow { flex: 1 1 calc(100% - 72px); }
+}
+.chan-line .chan { width: 20px; height: 20px; border-radius: 6px; vertical-align: -5px; background: none; }
+.chan-line .chan .icon { width: 15px; height: 15px; }

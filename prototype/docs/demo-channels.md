@@ -8,7 +8,7 @@ is ready, two extra channels let you test the app and show it working with real 
 | **WhatsApp (demo number)** | A spare WhatsApp number, logged in by QR code (`prototype/waweb`, Baileys) | Sent, delivered, read | Against WhatsApp's terms: **the number can be banned**. Never use the business's real number. |
 | **Telegram** | A Telegram bot (official Bot API) | Sent only | None |
 
-Each customer has a channel (their page → *How we reach them*): **Automatic** uses the Settings default,
+Each customer has a channel (their page → *How and when we send* → *Mode of sending*): **Automatic** uses the Settings default,
 and if a channel can't reach someone the next one is tried: WhatsApp Business → demo number → Telegram.
 The Messages page shows which channel sent each message.
 
@@ -41,8 +41,8 @@ server's address is much more likely to get the number banned. Telegram works bo
    `DATABASE_URL` in `.env`**, so the live data is safe. The scheduler checks every minute, so a reminder set
    for a time goes out within a minute. `python run_local.py --fresh` starts over with new sample data.
 
-   Put your own test phone numbers on the sample customers (their page → *Contact and reminder settings*).
-5. **Log in the demo number:** Settings → *Channels* → *WhatsApp demo number* shows a QR code. On the spare
+   Put your own test phone numbers on the sample customers (their page → *Contact details*).
+5. **Log in the demo number:** Settings → *Channels and devices* → *WhatsApp demo phone* shows a QR code. On the spare
    phone: WhatsApp → Settings → **Linked devices** → **Link a device**, and scan it. The card turns
    *Connected*. The login is kept in `prototype/waweb/auth/` (never commit or share that folder).
 
@@ -63,7 +63,7 @@ don't know the number.
 ## Connecting a customer on Telegram
 
 A bot can only message people who pressed **Start** on it. Each customer's page has their own invite link
-and QR code (*How we reach them → Telegram*). When they open it and press Start, they're connected and the
+and QR code (their page → *How and when we send* → *Connect* next to Telegram; the invite is made only then). When they open it and press Start, they're connected and the
 bot confirms. **STOP** and **START** work like on WhatsApp.
 
 If the link or QR code doesn't work on their phone (the Start button on the t.me web page does nothing
@@ -85,7 +85,7 @@ it). Replies on the WhatsApp Business (Meta) number still appear under *Needs yo
 3. **Send a bill.** Under *Bills*, press *Send bill*: the PDF arrives with the bill text as its caption.
 4. **Scheduled reminder.** *Remind on a date and time* → today, two minutes from now. Watch it go out on
    time without touching anything.
-5. **Daily reminders.** Settings → set *Daily reminders go out from* to the current hour, then press
+5. **Daily reminders.** Settings → *Sending* → set *Daily reminders go out from* to the current hour (or set one customer's own *Time of day* on their *How and when we send* page), then press
    *Run the scheduler now* on Today (or wait a minute). Every customer whose schedule step is due gets their reminder.
 6. **STOP.** Reply **STOP** to the bot: it confirms, and the customer's page shows reminders switched
    off. **START** turns them back on.
