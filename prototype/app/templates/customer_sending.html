@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}Sending · {{ c.display_name }}{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+{{ ui.sub_head(c, 'How and when we send', 'Settings decides for everyone. Change it here for ' ~ c.display_name ~ ' only.') }}
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+
+{% macro step_fields(prefix, r=None) %}
+  {% set off = r.offset_days if r else 7 %}
+  {% set when = 'on' if off == 0 else ('before' if off < 0 else 'after') %}
+  <div class="field">
+    <label for="{{ prefix }}-days">Days</label>
+    <input id="{{ prefix }}-days" name="days" type="number" min="1" max="365" value="{{ off | abs if off else 1 }}">
+  </div>
+  <div class="field">
+    <label for="{{ prefix }}-when">When</label>
+    <select id="{{ prefix }}-when" name="when">
+      <option value="before" {{ 'selected' if when == 'before' }}>before the due date</option>
+      <option value="on" {{ 'selected' if when == 'on' }}>on the due date (days ignored)</option>
+      <option value="after" {{ 'selected' if when == 'after' }}>after the due date</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="{{ prefix }}-tone">Tone</label>
+    <select id="{{ prefix }}-tone" name="template">
+      {% for key, label in tones.items() %}<option value="{{ key }}" {{ 'selected' if r and r.template_name == key }}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+{% endmacro %}
+
+<div class="settings-grid">
+<section class="card" aria-labelledby="mode" id="live-reach" data-live>
+  <div class="card-head">
+    <h2 id="mode">{{ ui.icon('send') }}Mode of sending</h2>
+    {% if c.reminders_paused %}<span class="badge paused">Reminders paused</span>{% endif %}
+  </div>
+  <p class="default-note">Default from Settings: <strong>{{ reach.default_channel | channel_label }}</strong></p>
+  {% if reach.extra %}
+  <form method="post" action="/customers/{{ c.id }}/channel" class="form-grid">{{ csrf_input(request) }}
+    <div class="field">
+      <label for="channel">Send messages by</label>
+      <select id="channel" name="channel">
+        {% for ch in reach.choices %}<option value="{{ ch }}" {{ 'selected' if (c.channel or 'auto') == ch }}>{{ 'Use the default' if ch == 'auto' else ch | channel_label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><button class="secondary">Save</button></div>
+  </form>
+  <p class="muted small">If that one can't reach them, the next is tried: WhatsApp Business, then the demo number, then Telegram.</p>
+  {% else %}
+  <p>Messages go by WhatsApp Business.</p>
+  {% endif %}
+  <ul class="list section">
+    {% if 'waweb' in reach.enabled %}
+    <li>
+      {{ ui.channel_icon('waweb') }}
+      <div class="grow">
+        <div class="title">WhatsApp (demo number)</div>
+        <div class="muted small">
+          {% if not c.phone %}Add their WhatsApp number first.
+          {% elif c.waweb_known_at %}They messaged the demo number {{ c.waweb_known_at | when_phrase(today) }}.
+          {% elif reach.waweb_ready %}On your allowed list in Settings.
+          {% else %}To keep the demo number safe it only writes to people who wrote first. Ask them to send “hi” to it.{% endif %}
+        </div>
+      </div>
+      {% if reach.waweb_ready %}<span class="badge ok end">Ready</span>{% else %}<span class="badge skipped end">Not yet</span>{% endif %}
+    </li>
+    {% endif %}
+    {% if 'telegram' in reach.enabled %}
+    <li>
+      {{ ui.channel_icon('telegram') }}
+      <div class="grow">
+        <div class="title">Telegram</div>
+        <div class="muted small">{% if c.telegram_chat_id %}Connected {{ c.telegram_linked_at | when_phrase(today) }}.{% else %}Not connected yet.{% endif %}</div>
+      </div>
+      {% if c.telegram_chat_id %}
+      <form method="post" action="/customers/{{ c.id }}/telegram/disconnect" class="end">{{ csrf_input(request) }}
+        <button class="quiet">Disconnect</button>
+      </form>
+      {% else %}
+      <a class="btn secondary small-btn end" href="/customers/{{ c.id }}/telegram">{{ ui.icon('qr') }} Connect</a>
+      {% endif %}
+    </li>
+    {% endif %}
+  </ul>
+</section>
+
+<section class="card" aria-labelledby="hour">
+  <h2 id="hour">{{ ui.icon('clock') }}Time of day</h2>
+  <p class="default-note">Default from Settings: <strong>from {{ '%02d:00' % global_hour }}</strong>, only between {{ window[0] }}:00 and {{ window[1] }}:00</p>
+  <form method="post" action="/customers/{{ c.id }}/send-hour" class="form-grid">{{ csrf_input(request) }}
+    <div class="field">
+      <label for="send-hour">Their reminders go out from</label>
+      <select id="send-hour" name="hour">
+        <option value="default" {{ 'selected' if c.send_hour is none }}>Use the default ({{ '%02d:00' % global_hour }})</option>
+        {% for h in range(window[0], window[1]) %}<option value="{{ h }}" {{ 'selected' if c.send_hour == h }}>{{ '%02d:00' % h }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><button class="secondary">Save</button></div>
+  </form>
+  <p class="muted small">Only automatic reminders follow this. Reminders you set for a date, and “Send reminder now”, go at their own time.</p>
+  <form method="post" action="/customers/{{ c.id }}/pause" class="section">{{ csrf_input(request) }}
+    <button class="{{ '' if c.reminders_paused else 'quiet' }}">{{ ui.icon('play' if c.reminders_paused else 'pause') }} {{ 'Resume reminders' if c.reminders_paused else 'Pause reminders' }}</button>
+  </form>
+</section>
+
+<section class="card wide" aria-labelledby="days" id="days-card">
+  <div class="card-head">
+    <h2 id="days">{{ ui.icon('calendar') }}Reminder days</h2>
+    <span class="badge {{ 'info' if own_schedule else 'ok' }}">{{ 'Their own' if own_schedule else 'Schedule in Settings' }}</span>
+  </div>
+  <form method="post" action="/customers/{{ c.id }}/schedule">{{ csrf_input(request) }}
+    <fieldset class="segmented">
+      <legend class="sr-only">Which reminder days</legend>
+      <label><input type="radio" name="mode" value="default" {{ 'checked' if not own_schedule }} onchange="this.form.requestSubmit()"> Use the schedule in Settings</label>
+      <label><input type="radio" name="mode" value="own" {{ 'checked' if own_schedule }} onchange="this.form.requestSubmit()"> Their own days</label>
+    </fieldset>
+    <noscript><button class="secondary">Save</button></noscript>
+  </form>
+
+  {% if own_schedule %}
+  <ul class="list section">
+    {% for r in own_rules %}
+    <li class="wrap rail {{ 'rail-ok' if r.is_active }}">
+      <span class="item-icon">{{ ui.icon('bell') }}</span>
+      <div class="grow">
+        <div class="title">{{ r.offset_days | days_text }}</div>
+        <div class="muted small">{{ r.template_name | tone }}</div>
+      </div>
+      {% if r.is_active %}<span class="badge ok">On</span>{% else %}<span class="badge skipped">Off</span>{% endif %}
+      <form method="post" action="/rules/{{ r.id }}/toggle" class="end">{{ csrf_input(request) }}
+        <button class="secondary" aria-label="{{ 'Turn off' if r.is_active else 'Turn on' }}: {{ r.offset_days | days_text }}">{{ 'Turn off' if r.is_active else 'Turn on' }}</button>
+      </form>
+      <details class="full-row">
+        <summary class="small">Change or remove</summary>
+        <form method="post" action="/rules/{{ r.id }}" class="form-grid">{{ csrf_input(request) }}
+          {{ step_fields('r' ~ r.id, r) }}
+          <div class="field"><button class="secondary">Save</button></div>
+        </form>
+        <form method="post" action="/rules/{{ r.id }}/delete" class="section">{{ csrf_input(request) }}
+          <button class="danger">Remove this day</button>
+        </form>
+      </details>
+    </li>
+    {% else %}
+    <li class="muted">No days: they get no automatic reminders. Add one below.</li>
+    {% endfor %}
+  </ul>
+  <details class="section">
+    <summary>Add a day</summary>
+    <form method="post" action="/customers/{{ c.id }}/rules" class="form-grid">{{ csrf_input(request) }}
+      {{ step_fields('new') }}
+      <div class="field"><button>Add</button></div>
+    </form>
+  </details>
+  {% else %}
+  <ul class="list section">
+    {% for r in global_rules %}
+    <li>
+      <div class="grow">{{ r.offset_days | days_text }}</div>
+      <span class="muted small">{{ r.template_name | tone }}</span>
+      {% if not r.is_active %}<span class="badge skipped">Off</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted small">Change these for everyone in <a href="/rules">Settings → Reminder schedule</a>.</p>
+  {% endif %}
+</section>
+</div>
+{% endblock %}

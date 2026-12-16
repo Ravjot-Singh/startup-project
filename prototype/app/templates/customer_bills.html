@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Bills · {{ c.display_name }}{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+{{ ui.sub_head(c, 'Bills', ('₹' ~ (due | inr) ~ ' due on ' ~ (unpaid | length) ~ ' unpaid bill' ~ ('s' if unpaid | length != 1 else '')) if unpaid else 'Nothing due.') }}
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+
+<section class="card" aria-labelledby="bills">
+  <h2 id="bills" class="sr-only">All bills</h2>
+  {% if invoices %}
+  <ul class="list">
+    {% for inv in invoices %}
+    {% set od = inv.days_overdue(today) %}
+    {% set unpaid_bill = inv.status in ('open', 'partial') %}
+    <li class="wrap rail {{ 'rail-danger' if unpaid_bill and od > 0 else ('rail-ok' if inv.status == 'paid' else '') }}">
+      <div class="grow">
+        <div class="title">Bill {{ inv.invoice_no }}</div>
+        <div class="muted small">
+          {{ inv.invoice_date | when(today) }} · ₹{{ inv.amount | inr }}
+          {% if unpaid_bill %} · <span class="{{ 'overdue' if od > 0 }}">{{ od | overdue_text }}</span>{% endif %}
+        </div>
+        {% if inv.busy_behind %}<div class="small"><span class="badge warn">Busy not updated yet</span> Busy shows ₹{{ inv.busy_paid | inr }} paid; you recorded ₹{{ inv.amount_paid | inr }}.</div>{% endif %}
+        <div class="actions small">
+          <a href="/invoices/{{ inv.id }}/pdf" target="_blank" rel="noopener">View PDF{{ '' if inv.bill_file_id else ' (summary)' }}</a>
+          {% if reach.can_message %}
+          <form method="post" action="/invoices/{{ inv.id }}/send">{{ csrf_input(request) }}
+            <button class="quiet" aria-label="Send bill {{ inv.invoice_no }}">{{ ui.icon('send') }} Send bill</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      <div class="end">
+        {% if inv.status != 'paid' %}<div class="money">₹{{ inv.balance | inr }} left</div>{% endif %}
+        <span class="badge {{ inv.status }}">{{ inv.status | status_label }}</span>
+      </div>
+      {% if inv.status != 'paid' %}
+      <details class="full-row">
+        <summary class="small">{{ 'Clear dispute' if inv.status == 'disputed' else 'Dispute this bill' }}</summary>
+        <form method="post" action="/invoices/{{ inv.id }}/dispute">{{ csrf_input(request) }}
+          <p class="muted small">{{ 'Reminders will include this bill again.' if inv.status == 'disputed' else 'A disputed bill is left out of reminders until you clear it.' }}</p>
+          <button class="secondary">{{ 'Clear dispute' if inv.status == 'disputed' else 'Mark as disputed' }}</button>
+        </form>
+      </details>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ ui.empty('generic', 'No bills for this customer.', 'Bills come in when you upload a Busy report.') }}
+  {% endif %}
+</section>
+{% endblock %}

@@ -38,6 +38,12 @@
 {%- elif name == 'play' %}<path d="M7 4.5v15l12.5-7.5z"/>
 {%- elif name == 'arrow-left' %}<path d="M19 12H5M11 18l-6-6 6-6"/>
 {%- elif name == 'arrow-right' %}<path d="M5 12h14M13 6l6 6-6 6"/>
+{%- elif name == 'chevron' %}<path d="m9 6 6 6-6 6"/>
+{%- elif name == 'edit' %}<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>
+{%- elif name == 'link' %}<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>
+{%- elif name == 'copy' %}<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>
+{%- elif name == 'qr' %}<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"/>
+{%- elif name == 'device' %}<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2"/>
 {%- elif name == 'snow' %}<path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6"/><path d="m9.5 4 2.5 2 2.5-2M9.5 20l2.5-2 2.5 2M4.6 10.4l3.1.5-1.1 3M19.4 13.6l-3.1-.5 1.1-3M4.6 13.6l3.1-.5-1.1-3M19.4 10.4l-3.1.5 1.1 3"/>
 {%- else %}<circle cx="12" cy="12" r="8"/>
 {%- endif %}
@@ -94,4 +100,38 @@
   {% if text %}<p class="empty-text">{{ text }}</p>{% endif %}
   {% if caller is defined %}{{ caller() }}{% endif %}
 </div>
+{%- endmacro %}
+
+{#- A section shown as a short summary; the whole card is a link to its full page.
+    `line` is one line of facts; `badge` an optional (kind, text) chip. -#}
+{% macro summary_card(href, icon_name, title, line=None, badge=None, tone="") -%}
+<a class="summary-card {{ tone }}" href="{{ href }}">
+  <span class="item-icon {{ tone }}">{{ icon(icon_name) }}</span>
+  <span class="summary-body">
+    <span class="summary-title">{{ title }}{% if badge %} <span class="badge {{ badge[0] }}">{{ badge[1] }}</span>{% endif %}</span>
+    {% if caller is defined %}<span class="summary-line">{{ caller() }}</span>{% elif line %}<span class="summary-line">{{ line }}</span>{% endif %}
+  </span>
+  <span class="summary-go">{{ icon('chevron') }}</span>
+</a>
+{%- endmacro %}
+
+{#- Back to the page this one belongs to. -#}
+{% macro back(href, label) -%}
+<a class="back" href="{{ href }}">{{ icon('arrow-left') }} {{ label }}</a>
+{%- endmacro %}
+
+{#- One row of label and value on a detail page. -#}
+{% macro fact(label, value=None) -%}
+<div class="fact"><dt>{{ label }}</dt><dd>{% if caller is defined %}{{ caller() }}{% else %}{{ value }}{% endif %}</dd></div>
+{%- endmacro %}
+
+{#- Top of a customer's section page: back to their page, then the section's title. -#}
+{% macro sub_head(c, title, text=None) -%}
+<a class="back" href="/customers/{{ c.id }}">{{ icon('arrow-left') }} {{ c.display_name }}</a>
+<div class="sub-head">{{ avatar(c.display_name) }}<div><h1>{{ title }}</h1>{% if text %}<p class="muted">{{ text }}</p>{% endif %}</div></div>
+{%- endmacro %}
+
+{#- "Tomorrow at 10:00" -#}
+{% macro at_time(dt, today) -%}
+{{ dt | when(today) }} at {{ dt.strftime('%H:%M') }}
 {%- endmacro %}

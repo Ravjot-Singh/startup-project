@@ -1,0 +1,293 @@
+"""A customer's page as a hub of short summaries, each opening its own full page, and one page per message.
+
+/customers/{id}            profile, balance and summary cards
+/customers/{id}/messages   upcoming (changeable) and sent messages, "remind on a date"
+/customers/{id}/bills      bills: PDF, send, dispute
+/customers/{id}/payments   record a payment, use credit, history
+/customers/{id}/sending    mode of sending, time of day, reminder days (Settings is the default)
+/customers/{id}/telegram   the Telegram invite (made only here, when asked for)
+/customers/{id}/details    contact and consent
+/messages/{id}             one message in full; changeable while it waits
+"""
+
+from datetime import date, datetime, time
+from decimal import Decimal
+
+import segno
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app import channels, clock, config, payments, settings, ui
+from app.db import get_db
+from app.models import (
+    OPENING,
+    OWING_STATUSES,
+    QUEUED,
+    UNPAID_STATUSES,
+    Customer,
+    InboundMessage,
+    Invoice,
+    Message,
+    Payment,
+    Receipt,
+    ReminderRule,
+    ReminderStep,
+)
+from app.reminders import engine
+from app.routes.pages import _404, _save_rule, flash, redirect, render, require_login
+from app.security import csrf_protect
+from app.whatsapp.provider import get_provider
+
+router = APIRouter(dependencies=[Depends(csrf_protect)])
+
+PAGES = ("hub", "messages", "bills", "payments", "sending", "details")
+TEMPLATES = {"hub": "customer_detail.html", "messages": "customer_messages.html", "bills": "customer_bills.html",
+             "payments": "customer_payments.html", "sending": "customer_sending.html", "details": "customer_details.html"}
+
+
+# ---------- what every customer page needs ----------
+
+def _money(db: Session, c: Customer, today: date) -> dict:
+    invoices = db.scalars(select(Invoice).where(Invoice.customer_id == c.id).order_by(Invoice.due_date.desc())).all()
+    owing = sorted((i for i in invoices if i.status in OWING_STATUSES and i.balance > 0), key=lambda i: (i.due_date, i.id))
+    unpaid = [i for i in owing if i.status in UNPAID_STATUSES]
+    return {"invoices": invoices, "owing": owing, "unpaid": unpaid,
+            "due": sum((i.balance for i in unpaid), Decimal(0)),
+            "overdue": sum((i.balance for i in unpaid if i.days_overdue(today) > 0), Decimal(0)),
+            "credit": payments.customer_credit(db, c.id)}
+
+
+def reach(db: Session, c: Customer) -> dict:
+    """How this customer can be messaged (no Telegram invite is made here: see the Telegram page)."""
+    enabled = config.enabled_channels()
+    out = {"enabled": enabled, "extra": any(ch in enabled for ch in ("waweb", "telegram")),
+           "choices": [ch for ch in channels.CHOICES if ch == "auto" or ch in enabled],
+           "can_message": bool((c.phone or c.telegram_chat_id) and c.whatsapp_opt_in),
+           "default_channel": settings.get(db, "default_channel")}
+    if "waweb" in enabled:
+        out["waweb_allowed"] = bool(c.phone and c.phone in settings.waweb_allow_phones(db))
+        out["waweb_known_only"] = settings.get_bool(db, "waweb_known_only")
+        out["waweb_ready"] = bool(c.phone and (c.waweb_known_at or out["waweb_allowed"] or not out["waweb_known_only"]))
+    return out
+
+
+def _sending(db: Session, c: Customer) -> dict:
+    own_rules = db.scalars(select(ReminderRule).where(ReminderRule.customer_id == c.id).order_by(ReminderRule.offset_days)).all()
+    global_rules = db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None)).order_by(ReminderRule.offset_days)).all()
+    return {"own_rules": own_rules, "global_rules": global_rules, "own_schedule": bool(own_rules),
+            "global_hour": settings.get_int(db, "reminder_run_hour"), "hour": engine.send_hour(db, c),
+            "window": (settings.get_int(db, "send_window_start"), settings.get_int(db, "send_window_end"))}
+
+
+def _messages(db: Session, c: Customer, now: datetime, limit: int | None = 20) -> dict:
+    upcoming = db.scalars(select(Message).where(Message.customer_id == c.id, Message.status == QUEUED)
+                          .order_by(Message.scheduled_for)).all()
+    q = select(Message).where(Message.customer_id == c.id, Message.status != QUEUED).order_by(Message.id.desc())
+    sent = db.scalars(q.limit(limit) if limit else q).all()
+    nxt = engine.next_reminder(db, c, now)
+    return {"upcoming": upcoming, "sent": sent, "next": nxt if nxt and nxt.existing is None else None,
+            "previews": {m.id: engine.preview(db, m, now) for m in upcoming}}
+
+
+def customer_page(request: Request, db: Session, c: Customer, page: str = "hub", error: str | None = None,
+                  values: dict | None = None, status_code: int = 200):
+    now = clock.now()
+    today = now.date()
+    ctx = {"c": c, "page": page, "reach": reach(db, c), "error": error or request.query_params.get("error"),
+           "values": values or {}} | _money(db, c, today)
+    if page in ("hub", "messages"):
+        ctx |= _messages(db, c, now, None if page == "messages" else 3)
+        ctx["replies"] = db.scalars(select(InboundMessage).where(InboundMessage.customer_id == c.id)
+                                    .order_by(InboundMessage.id.desc()).limit(20)).all()
+    if page in ("hub", "payments"):
+        ctx["receipts"] = db.scalars(
+            select(Receipt).options(selectinload(Receipt.payments).joinedload(Payment.invoice))
+            .where(Receipt.customer_id == c.id, Receipt.source != OPENING)
+            .order_by(Receipt.received_on.desc(), Receipt.id.desc()).limit(50)).all()
+        ctx["modes"] = list(payments.MODES.items())
+    if page in ("hub", "sending"):
+        ctx |= _sending(db, c)
+        ctx["tones"] = ui.TONES
+    return render(request, TEMPLATES[page], ctx, status_code=status_code)
+
+
+def _customer(db: Session, cid: int) -> Customer:
+    return db.get(Customer, cid) or _404()
+
+
+# ---------- their own sending settings ----------
+
+@router.post("/customers/{cid}/send-hour")
+def customer_send_hour(cid: int, request: Request, hour: str = Form(""), db: Session = Depends(get_db),
+                       user: str = Depends(require_login)):
+    c = _customer(db, cid)
+    if hour in ("", "default"):
+        c.send_hour = None
+    elif hour.isdigit() and 0 <= int(hour) <= 23:
+        c.send_hour = int(hour)
+    else:
+        return redirect(f"/customers/{cid}/sending?error=Choose+an+hour")
+    db.commit()
+    start, end = settings.get_int(db, "send_window_start"), settings.get_int(db, "send_window_end")
+    h = engine.send_hour(db, c)
+    text = f"{c.display_name}: automatic reminders go out from {h:02d}:00" + (" (the time in Settings)." if c.send_hour is None else ".")
+    if not start <= h < end:
+        flash(request, text + f" That's outside your sending hours ({start}:00–{end}:00), so they'll wait until {start}:00 the next day.", "warn")
+    else:
+        flash(request, text)
+    return redirect(f"/customers/{cid}/sending#hour")
+
+
+@router.post("/customers/{cid}/schedule")
+def customer_schedule(cid: int, request: Request, mode: str = Form("default"), db: Session = Depends(get_db),
+                      user: str = Depends(require_login)):
+    """Own schedule: start from a copy of the one in Settings. Default: drop their own steps."""
+    c = _customer(db, cid)
+    own = db.scalars(select(ReminderRule).where(ReminderRule.customer_id == c.id)).all()
+    if mode == "own" and not own:
+        for r in db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None))):
+            db.add(ReminderRule(customer_id=c.id, name=r.name, offset_days=r.offset_days, template_name=r.template_name,
+                                notify_salesman=r.notify_salesman, escalate_to_owner=r.escalate_to_owner, is_active=r.is_active))
+        db.commit()
+        flash(request, f"{c.display_name} now has their own reminder days, starting from a copy of the schedule in Settings.")
+    elif mode == "default" and own:
+        ids = [r.id for r in own]
+        db.execute(ReminderStep.__table__.delete().where(ReminderStep.rule_id.in_(ids)))
+        db.execute(Message.__table__.update().where(Message.rule_id.in_(ids)).values(rule_id=None))
+        for r in own:
+            db.delete(r)
+        db.commit()
+        flash(request, f"{c.display_name} follows the reminder schedule in Settings again.")
+    return redirect(f"/customers/{cid}/sending#days")
+
+
+@router.post("/customers/{cid}/rules")
+def customer_add_rule(cid: int, request: Request, days: int = Form(0), when: str = Form("after"), template: str = Form(...),
+                      db: Session = Depends(get_db), user: str = Depends(require_login)):
+    c = _customer(db, cid)
+    rule = ReminderRule(customer_id=c.id, is_active=True)
+    if error := _save_rule(db, rule, days, when, template):
+        flash(request, error, "error")
+        return redirect(f"/customers/{cid}/sending#days")
+    db.add(rule)
+    db.commit()
+    flash(request, f"Added for {c.display_name}: {rule.name}.")
+    return redirect(f"/customers/{cid}/sending#days")
+
+
+# ---------- Telegram, on demand ----------
+
+@router.get("/customers/{cid}/telegram", response_class=HTMLResponse)
+def customer_telegram(cid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    c = _customer(db, cid)
+    ctx = {"c": c, "enabled": "telegram" in config.enabled_channels(), "link": None, "qr": None}
+    if ctx["enabled"] and not c.telegram_chat_id:
+        from app.channels.telegram import invite_link
+
+        link = invite_link(db, c)
+        ctx["link"], ctx["code"] = link, c.telegram_link_code
+        # whole-pixel squares on white, lowest error level: big sharp squares that scan off a laptop screen
+        ctx["qr"] = segno.make(link, error="l", micro=False).png_data_uri(scale=8, border=4, dark="black", light="white") if link else None
+        if link:
+            ctx["share_text"] = (f"Namaste {c.display_name}! Tap this link and press Start to get your bills and payment "
+                                 f"reminders from {config.BUSINESS_NAME} on Telegram: {link}")
+    return render(request, "customer_telegram.html", ctx)
+
+
+@router.post("/customers/{cid}/telegram/new-code")
+def customer_telegram_new_code(cid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    c = _customer(db, cid)
+    if not c.telegram_chat_id:
+        c.telegram_link_code = None  # links already shared stop working; the page makes a new one
+        db.commit()
+        flash(request, "New invite made. The old link and code no longer work.")
+    return redirect(f"/customers/{cid}/telegram")
+
+
+# ---------- one message ----------
+
+def _message_ctx(db: Session, m: Message) -> dict:
+    now = clock.now()
+    c = m.customer
+    sched = m.scheduled_for or now
+    return {"m": m, "c": c, "text": engine.preview(db, m, now), "reach": reach(db, c),
+            "editable": m.status == QUEUED, "data_editable": m.status == QUEUED and m.kind in engine.REMINDER_KINDS,
+            "values": {"on": sched.date().isoformat(), "at": sched.strftime("%H:%M"), "channel": m.channel_choice or "auto",
+                       "amount": ui.inr(m.amount_override) if m.amount_override else "",
+                       "date": m.date_override.isoformat() if m.date_override else ""}}
+
+
+@router.get("/messages/{mid:int}", response_class=HTMLResponse)
+def message_page(mid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    m = db.get(Message, mid) or _404()
+    return render(request, "message.html", _message_ctx(db, m))
+
+
+@router.post("/messages/{mid:int}/edit", response_class=HTMLResponse)
+def message_edit(mid: int, request: Request, on: str = Form(""), at: str = Form(""), channel: str = Form("auto"),
+                 amount: str = Form(""), quote_date: str = Form("", alias="date"),
+                 db: Session = Depends(get_db), user: str = Depends(require_login)):
+    m = db.get(Message, mid) or _404()
+    values = {"on": on, "at": at, "channel": channel, "amount": amount, "date": quote_date}
+    try:
+        try:
+            when = datetime.combine(date.fromisoformat(on), time.fromisoformat(at))
+        except ValueError:
+            raise engine.ScheduleError("Choose a date and time") from None
+        if channel != "auto" and channel not in config.enabled_channels():
+            raise engine.ScheduleError("That channel is switched off")
+        try:
+            money = payments.parse_money(amount) if amount.strip() else None
+        except payments.PaymentError as e:
+            raise engine.ScheduleError(str(e)) from None
+        try:
+            qd = date.fromisoformat(quote_date) if quote_date else None
+        except ValueError:
+            raise engine.ScheduleError("Choose the date for the message, or leave it empty") from None
+        engine.edit_message(db, m, when, channel, money, qd, clock.now())
+    except engine.ScheduleError as e:
+        db.rollback()
+        ctx = _message_ctx(db, m) | {"error": str(e)}
+        ctx["values"] = values
+        return render(request, "message.html", ctx, status_code=400)
+    flash(request, f"Saved. It goes out {ui.when_phrase(when.date(), clock.today())} at {when:%H:%M}.")
+    return redirect(f"/messages/{mid}")
+
+
+@router.post("/messages/{mid:int}/send-now")
+def message_send_now(mid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    m = db.get(Message, mid) or _404()
+    if m.status != QUEUED:
+        flash(request, "That message has already been handled.", "warn")
+        return redirect(f"/messages/{mid}")
+    m.scheduled_for = clock.now()
+    outcome = engine.send_one(db, get_provider(db), m, clock.now())
+    texts = {"sent": "Sent.", "retrying": f"Couldn't send just now ({m.error}). It will be tried again in a few minutes.",
+             "failed": f"Not sent: {m.error}.", "skipped": f"Not sent: {m.error}.", "cancelled": f"Not sent: {m.error}."}
+    if m.status == "sending":
+        flash(request, "Going out on WhatsApp (demo number) in a few seconds.")
+    else:
+        flash(request, texts.get(outcome, "Done."), "ok" if outcome == "sent" else "warn")
+    return redirect(f"/messages/{mid}")
+
+
+@router.post("/customers/{cid}/plan-next")
+def customer_plan_next(cid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    """'Change' on the next automatic reminder: put it in the outbox so it can be changed before it goes."""
+    c = _customer(db, cid)
+    try:
+        m = engine.plan_editable(db, c, clock.now())
+    except engine.ScheduleError as e:
+        flash(request, str(e), "warn")
+        return redirect(f"/customers/{cid}/messages")
+    return redirect(f"/messages/{m.id}#edit")
+
+
+# last: /customers/{id}/<section> must not catch the routes above
+@router.get("/customers/{cid:int}/{page}", response_class=HTMLResponse)
+def customer_section(cid: int, page: str, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    if page not in PAGES or page == "hub":
+        _404()
+    return customer_page(request, db, _customer(db, cid), page)

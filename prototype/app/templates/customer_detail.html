@@ -23,7 +23,9 @@
   <div class="quick">
     {% if c.phone %}<a class="btn secondary" href="tel:+{{ c.phone }}">{{ ui.icon('phone') }} Call</a>
     <a class="btn secondary" href="https://wa.me/{{ c.phone }}" target="_blank" rel="noopener">{{ ui.icon('whatsapp') }} Open WhatsApp</a>{% endif %}
-    <a class="btn" href="#pay">{{ ui.icon('wallet') }} Record payment</a>
+    <a class="btn" href="/customers/{{ c.id }}/payments#pay">{{ ui.icon('wallet') }} Record payment</a>
+    {% if due > 0 and reach.can_message %}<form method="post" action="/customers/{{ c.id }}/send-now">{{ csrf_input(request) }}
+      <button class="sun">{{ ui.icon('send') }} Send reminder now</button></form>{% endif %}
   </div>
 </section>
 {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
@@ -38,315 +40,26 @@
   {% endif %}
 </section>
 
-{% macro bill_split(prefix) %}
-  <fieldset class="split">
-    <legend>Which bills does it pay?</legend>
-    <p class="muted small">Enter an amount next to each bill it pays. Anything left over is kept as credit.</p>
-    <ul class="list">
-      {% for inv in owing %}
-      {% set od = inv.days_overdue(today) %}
-      <li>
-        <div class="grow">
-          <label for="{{ prefix }}-{{ inv.id }}" class="title">Bill {{ inv.invoice_no }}</label>
-          <div class="muted small">₹{{ inv.balance | inr }} left · <span class="{{ 'overdue' if od > 0 }}">{{ od | overdue_text }}</span>{% if inv.status == 'disputed' %} · disputed{% endif %}</div>
-        </div>
-        <div class="end split-input">
-          <input id="{{ prefix }}-{{ inv.id }}" name="alloc_{{ inv.id }}" inputmode="decimal" autocomplete="off"
-                 value="{{ values.get('alloc_' ~ inv.id, '') if prefix == 'pay' else '' }}" data-left="{{ inv.balance }}" placeholder="0">
-          <button type="button" class="quiet" data-fill="{{ prefix }}-{{ inv.id }}" aria-label="Fill bill {{ inv.invoice_no }}" hidden>Fill</button>
-        </div>
-      </li>
-      {% endfor %}
-    </ul>
-    <p class="small muted" data-summary aria-live="polite"></p>
-  </fieldset>
-{% endmacro %}
-
-<div class="detail-grid">
-<div class="col-main">
-<section class="card section" aria-labelledby="remind" id="live-remind" data-live>
-  <div class="card-head">
-    <h2 id="remind">{{ ui.icon('bell') }}Reminders</h2>
-    <form method="post" action="/customers/{{ c.id }}/pause">{{ csrf_input(request) }}
-      <button class="quiet">{{ 'Resume reminders' if c.reminders_paused else 'Pause reminders' }}</button>
-    </form>
-  </div>
-  {% if upcoming %}
-  <ul class="list">
-    {% for m in upcoming %}
-    <li>
-      <div class="grow">
-        <div class="title">{{ 'Payment promised: reminder' if m.is_promise else (m | message_label) }}{{ ' (retrying)' if m.attempts }} {{ m.scheduled_for | when_phrase(today) }} at {{ m.scheduled_for.strftime('%H:%M') }}</div>
-        <div class="muted small">{{ m.note or ('Tried ' ~ m.attempts ~ ' times: ' ~ m.error if m.attempts else 'Quotes whatever is owed at that time') }}</div>
-      </div>
-      <form method="post" action="/messages/{{ m.id }}/cancel" class="end">{{ csrf_input(request) }}
-        <button class="secondary" aria-label="Cancel reminder on {{ m.scheduled_for | when(today) }}">Cancel</button>
-      </form>
-    </li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% if due > 0 and reach.can_message %}
-  <form method="post" action="/customers/{{ c.id }}/send-now" class="section">{{ csrf_input(request) }}
-    <button class="sun">{{ ui.icon('send') }} Send reminder now (₹{{ due | inr }})</button>
-  </form>
-  {% endif %}
-  <details class="section" data-key="remind-later" {{ 'open' if values.get('on') }}>
-    <summary>Remind on a date and time</summary>
-    <form method="post" action="/customers/{{ c.id }}/remind-later" class="form-grid">{{ csrf_input(request) }}
-      <div class="field">
-        <label for="on">Date</label>
-        <input id="on" name="on" type="date" min="{{ today.isoformat() }}" value="{{ values.get('on', '') }}" required>
-      </div>
-      <div class="field">
-        <label for="at">Time</label>
-        <input id="at" name="at" type="time" value="{{ values.get('at', '11:00') }}" required>
-      </div>
-      <div class="field">
-        <label for="remind-note">Note for yourself <span class="help">(optional)</span></label>
-        <input id="remind-note" name="note" maxlength="200" value="{{ values.get('note', '') }}" placeholder="e.g. said he'll pay after Diwali">
-      </div>
-      <label class="check"><input type="checkbox" name="promise" value="true" {{ 'checked' if values.get('promise') }}> They promised to pay by this date</label>
-      <div class="field"><button>Set reminder</button></div>
-    </form>
-    <p class="muted small">If they promised and nothing comes in by then, it shows under Needs you on the Today page.</p>
-  </details>
-</section>
-
-<section class="card section" aria-labelledby="bills">
-  <h2 id="bills">{{ ui.icon('file') }}Bills</h2>
-  {% if invoices %}
-  <ul class="list">
-    {% for inv in invoices %}
-    {% set od = inv.days_overdue(today) %}
-    {% set unpaid = inv.status in ('open', 'partial') %}
-    <li style="flex-wrap: wrap">
-      <div class="grow">
-        <div class="title">Bill {{ inv.invoice_no }}</div>
-        <div class="muted small">
-          {{ inv.invoice_date | when(today) }} · ₹{{ inv.amount | inr }}
-          {% if unpaid %} · <span class="{{ 'overdue' if od > 0 }}">{{ od | overdue_text }}</span>{% endif %}
-        </div>
-        {% if inv.busy_behind %}<div class="small"><span class="badge warn">Busy not updated yet</span> Busy shows ₹{{ inv.busy_paid | inr }} paid; you recorded ₹{{ inv.amount_paid | inr }}.</div>{% endif %}
-        <div class="actions small">
-          <a href="/invoices/{{ inv.id }}/pdf" target="_blank" rel="noopener">View PDF{{ '' if inv.bill_file_id else ' (summary)' }}</a>
-          {% if reach.can_message %}
-          <form method="post" action="/invoices/{{ inv.id }}/send">{{ csrf_input(request) }}
-            <button class="quiet" aria-label="Send bill {{ inv.invoice_no }}">Send bill</button>
-          </form>
-          {% endif %}
-        </div>
-      </div>
-      <div class="end">
-        {% if inv.status != 'paid' %}<div class="money">₹{{ inv.balance | inr }} left</div>{% endif %}
-        <span class="badge {{ inv.status }}">{{ inv.status | status_label }}</span>
-      </div>
-      {% if inv.status != 'paid' %}
-      <div style="flex-basis: 100%">
-        <details>
-          <summary class="small">{{ 'Clear dispute' if inv.status == 'disputed' else 'Dispute this bill' }}</summary>
-          <form method="post" action="/invoices/{{ inv.id }}/dispute">{{ csrf_input(request) }}
-            <p class="muted small">{{ 'Reminders will include this bill again.' if inv.status == 'disputed' else 'A disputed bill is left out of reminders until you clear it.' }}</p>
-            <button class="secondary">{{ 'Clear dispute' if inv.status == 'disputed' else 'Mark as disputed' }}</button>
-          </form>
-        </details>
-      </div>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  {{ ui.empty('generic', 'No bills for this customer.') }}
-  {% endif %}
-</section>
-
-<section class="card section" aria-labelledby="received">
-  <h2 id="received">{{ ui.icon('check-circle') }}Payments received</h2>
-  {% if receipts %}
-  <ul class="list">
-    {% for r in receipts %}
-    <li style="flex-wrap: wrap">
-      <div class="grow">
-        <div class="title">₹{{ r.amount | inr }} · {{ r.received_on | when(today) }}</div>
-        <div class="muted small">
-          {% if r.source == 'import' %}Shown as paid in Busy{% else %}{{ dict(modes).get(r.mode, r.mode) }}{% endif %}
-          {%- for p in r.payments %} · Bill {{ p.invoice.invoice_no }} ₹{{ p.amount | inr }}{% endfor %}
-          {%- if r.unallocated > 0 %} · ₹{{ r.unallocated | inr }} credit{% endif %}
-          {%- if r.note %} · {{ r.note }}{% endif %}
-        </div>
-      </div>
-      {% if r.source == 'manual' %}
-      <details class="end">
-        <summary class="small">Undo</summary>
-        <form method="post" action="/receipts/{{ r.id }}/undo">{{ csrf_input(request) }}
-          <button class="danger">Remove this payment</button>
-        </form>
-      </details>
-      {% else %}<span class="badge info end">From Busy</span>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  {{ ui.empty('clear', 'No payments recorded yet.') }}
-  {% endif %}
-</section>
-
-<section class="card section" aria-labelledby="sent" id="live-sent" data-live>
-  <h2 id="sent">{{ ui.icon('chat') }}Messages</h2>
-  {% if logs or replies %}
-  <ul class="list">
-    {% for m in replies %}
-    <li>
-      <div class="grow">
-        <div class="title">They replied</div>
-        <div class="muted small">“{{ m.text }}” · {{ m.received_at | when(today) }} {{ m.received_at.strftime('%H:%M') }}</div>
-      </div>
-    </li>
-    {% endfor %}
-    {% for l in logs %}
-    <li>
-      {{ ui.channel_icon(l.channel) }}
-      <div class="grow">
-        <details data-key="m{{ l.id }}">
-          <summary>{{ l.run_date | when(today) }} · {{ l | message_label }} · ₹{{ l.amount_due | inr }}</summary>
-          <div class="message-text">{{ l.message_preview }}</div>
-          {% if l.error %}<p class="muted small">{{ l.error }}</p>{% endif %}
-        </details>
-      </div>
-      <span class="badge {{ l.status }}" data-status-for="{{ l.id }}">{{ l.status | status_label }}</span>
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  {{ ui.empty('messages', 'No messages yet.') }}
-  {% endif %}
-</section>
-</div>
-<div class="col-side">
-<section class="card section" aria-labelledby="pay">
-  <h2 id="pay">{{ ui.icon('wallet') }}Record a payment</h2>
-  <form method="post" action="/customers/{{ c.id }}/payments" class="stack" data-pay-form>{{ csrf_input(request) }}
-    <div class="form-grid">
-      <div class="field">
-        <label for="amount">Amount received (₹)</label>
-        <input id="amount" name="amount" inputmode="decimal" autocomplete="off" required value="{{ values.get('amount', '') }}" data-total>
-      </div>
-      <div class="field">
-        <label for="received_on">Received on</label>
-        <input id="received_on" name="received_on" type="date" max="{{ today.isoformat() }}" value="{{ values.get('received_on', today.isoformat()) }}" required>
-      </div>
-      <div class="field">
-        <label for="mode">Paid by</label>
-        <select id="mode" name="mode">{% for v, label in modes %}<option value="{{ v }}" {{ 'selected' if values.get('mode') == v }}>{{ label }}</option>{% endfor %}</select>
-      </div>
-      <div class="field">
-        <label for="note">Note <span class="help">(optional)</span></label>
-        <input id="note" name="note" maxlength="200" value="{{ values.get('note', '') }}" placeholder="e.g. cheque number">
-      </div>
-    </div>
-    {% if owing %}{{ bill_split('pay') }}{% endif %}
-    <div><button>Save payment</button></div>
-  </form>
-</section>
-
-{% if credit > 0 and owing %}
-<section class="card section" aria-labelledby="credit">
-  <h2 id="credit">{{ ui.icon('sparkle') }}Use ₹{{ credit | inr }} credit</h2>
-  <form method="post" action="/customers/{{ c.id }}/credit" class="stack" data-pay-form="credit">{{ csrf_input(request) }}
-    <input type="hidden" value="{{ credit }}" data-total>
-    {{ bill_split('credit') }}
-    <div><button class="secondary">Put credit against these bills</button></div>
-  </form>
-</section>
-{% endif %}
-
-{% if reach.extra %}
-<section class="card section" aria-labelledby="reach" id="live-reach" data-live>
-  <h2 id="reach">{{ ui.icon('send') }}How we reach them</h2>
-  <form method="post" action="/customers/{{ c.id }}/channel" class="form-grid">{{ csrf_input(request) }}
-    <div class="field">
-      <label for="channel">Send messages by</label>
-      <select id="channel" name="channel">
-        {% for ch in reach.choices %}<option value="{{ ch }}" {{ 'selected' if (c.channel or 'auto') == ch }}>{{ ch | channel_label }}{{ ' (first one that can reach them)' if ch == 'auto' }}</option>{% endfor %}
-      </select>
-    </div>
-    <div class="field"><button class="secondary">Save</button></div>
-  </form>
-  <ul class="list">
-    {% if 'waweb' in reach.enabled %}
-    <li>
-      <div class="grow">
-        <div class="title">WhatsApp (demo number)</div>
-        <div class="muted small">
-          {% if not c.phone %}Add their WhatsApp number first.
-          {% elif c.waweb_known_at %}Ready: they messaged the demo number on {{ c.waweb_known_at | when(today) }}.
-          {% elif reach.waweb_allowed or not reach.waweb_known_only %}Ready (on your allowed list in Settings).
-          {% else %}Not yet: to keep the demo number safe, it only writes to people who wrote to it first. Ask them to send “hi” to it.{% endif %}
-        </div>
-      </div>
-      {% if c.phone and (c.waweb_known_at or reach.waweb_allowed or not reach.waweb_known_only) %}<span class="badge ok end">Ready</span>{% else %}<span class="badge skipped end">Not yet</span>{% endif %}
-    </li>
-    {% endif %}
-    {% if 'telegram' in reach.enabled %}
-    <li style="flex-wrap: wrap">
-      <div class="grow">
-        <div class="title">Telegram</div>
-        {% if c.telegram_chat_id %}
-        <div class="muted small">Connected {{ c.telegram_linked_at | when(today) }}.</div>
-        {% elif reach.tg_link %}
-        <div class="muted small">Not connected. Send them this link (or let them scan the code); when they press Start, they're connected.</div>
-        <p class="small"><a href="{{ reach.tg_link }}" target="_blank" rel="noopener">{{ reach.tg_link }}</a></p>
-        <img class="qr" src="{{ reach.tg_qr }}" alt="QR code for the Telegram invite link">
-        {% if reach.tg_code %}<p class="muted small">Or in Telegram, open the bot and send: <code>/start {{ reach.tg_code }}</code></p>{% endif %}
-        {% else %}
-        <div class="muted small">Not connected. The Telegram bot can't be reached right now, so no invite link could be made.</div>
-        {% endif %}
-      </div>
-      {% if c.telegram_chat_id %}
-      <form method="post" action="/customers/{{ c.id }}/telegram/disconnect" class="end">{{ csrf_input(request) }}
-        <button class="quiet">Disconnect</button>
-      </form>
-      {% else %}<span class="badge skipped end">Not connected</span>{% endif %}
-    </li>
-    {% endif %}
-  </ul>
-</section>
-{% endif %}
-
-<details class="card section" {{ 'open' if error and not values }}>
-  <summary>{{ ui.icon('user') }} Contact and reminder settings</summary>
-  <form method="post" action="/customers/{{ c.id }}/edit" class="form-grid">{{ csrf_input(request) }}
-    <div class="field">
-      <label for="phone">WhatsApp number</label>
-      <input id="phone" name="phone" value="{{ c.phone or '' }}" inputmode="tel" placeholder="98765 43210">
-    </div>
-    <div class="field">
-      <label for="credit_days">Credit days</label>
-      <input id="credit_days" name="credit_days" type="number" min="0" value="{{ c.credit_days }}">
-    </div>
-    <div class="field">
-      <label for="area">Area</label>
-      <input id="area" name="area" value="{{ c.area or '' }}">
-    </div>
-    <div class="field">
-      <label for="salesman">Salesman</label>
-      <input id="salesman" name="salesman" value="{{ c.salesman or '' }}">
-    </div>
-    <label class="check"><input type="checkbox" name="whatsapp_opt_in" value="true" {{ 'checked' if c.whatsapp_opt_in }}> Agreed to WhatsApp messages</label>
-    <label class="check"><input type="checkbox" name="reminders_paused" value="true" {{ 'checked' if c.reminders_paused }}> Pause reminders</label>
-    <label class="check"><input type="checkbox" name="marketing_opt_in" value="true" {{ 'checked' if c.marketing_opt_in }}> Agreed to offers and catalogues</label>
-    <div class="field">
-      <label for="tags">Tags <span class="help">(comma separated, for promotions)</span></label>
-      <input id="tags" name="tags" maxlength="300" value="{{ c.tag_list | join(', ') }}" placeholder="e.g. hotel, wholesale">
-    </div>
-    <div class="field">
-      <label for="consent_source">How they agreed <span class="help">(needed when ticking offers)</span></label>
-      <input id="consent_source" name="consent_source" maxlength="200" value="{{ c.marketing_consent_source or '' }}" placeholder="e.g. asked in person, 18 Nov">
-    </div>
-    <div class="field"><button>Save</button></div>
-  </form>
-</details>
-</div>
-</div>
-<script src="/static/pay.js?v={{ asset_v }}" defer></script>
+<nav class="summary-grid" aria-label="About {{ c.display_name }}" id="live-summary" data-live>
+  {% set first = upcoming[0] if upcoming else None %}
+  {% call ui.summary_card('/customers/' ~ c.id ~ '/messages', 'chat', 'Messages', badge=(('warn', upcoming | length ~ ' waiting') if upcoming else None)) -%}
+    {%- if first %}Next: {{ ui.at_time(first.scheduled_for, today) }} by {{ (first.channel_choice or c.channel) | channel_label }}
+    {%- elif next %}Next: {{ ui.at_time(next.at, today) }}, {{ next.rule.template_name | tone | lower }}
+    {%- else %}Nothing planned{% endif %}
+    {%- if sent %} · last sent {{ sent[0].run_date | when(today) }}{% endif %}
+  {%- endcall %}
+  {% call ui.summary_card('/customers/' ~ c.id ~ '/bills', 'file', 'Bills', badge=(('failed', 'overdue') if overdue > 0 else None), tone=('danger' if overdue > 0 else '')) -%}
+    {%- if unpaid %}{{ unpaid | length }} unpaid · ₹{{ due | inr }}{% elif invoices %}All {{ invoices | length }} paid{% else %}No bills yet{% endif %}
+  {%- endcall %}
+  {% call ui.summary_card('/customers/' ~ c.id ~ '/payments', 'wallet', 'Payments') -%}
+    {%- if receipts %}Last ₹{{ receipts[0].amount | inr }} {{ receipts[0].received_on | when_phrase(today) }}{% else %}None recorded yet{% endif %}
+    {%- if credit > 0 %} · ₹{{ credit | inr }} credit{% endif %}
+  {%- endcall %}
+  {% call ui.summary_card('/customers/' ~ c.id ~ '/sending', 'send', 'How and when we send', badge=(('paused', 'Paused') if c.reminders_paused else None)) -%}
+    {{ (c.channel or 'auto') | channel_label }} · from {{ '%02d:00' % hour }} · {{ 'own reminder days' if own_schedule else 'schedule in Settings' }}
+  {%- endcall %}
+  {% call ui.summary_card('/customers/' ~ c.id ~ '/details', 'user', 'Contact details') -%}
+    {{ c.area or 'No area' }}{% if c.salesman %} · {{ c.salesman }}{% endif %} · {{ c.credit_days }} credit days
+  {%- endcall %}
+</nav>
 {% endblock %}

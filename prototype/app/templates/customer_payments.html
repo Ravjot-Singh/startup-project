@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Payments · {{ c.display_name }}{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+{{ ui.sub_head(c, 'Payments', 'Record money that came in, and see what was paid before.') }}
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+
+{% macro bill_split(prefix) %}
+  <fieldset class="split">
+    <legend>Which bills does it pay?</legend>
+    <p class="muted small">Enter an amount next to each bill it pays. Anything left over is kept as credit.</p>
+    <ul class="list">
+      {% for inv in owing %}
+      {% set od = inv.days_overdue(today) %}
+      <li>
+        <div class="grow">
+          <label for="{{ prefix }}-{{ inv.id }}" class="title">Bill {{ inv.invoice_no }}</label>
+          <div class="muted small">₹{{ inv.balance | inr }} left · <span class="{{ 'overdue' if od > 0 }}">{{ od | overdue_text }}</span>{% if inv.status == 'disputed' %} · disputed{% endif %}</div>
+        </div>
+        <div class="end split-input">
+          <input id="{{ prefix }}-{{ inv.id }}" name="alloc_{{ inv.id }}" inputmode="decimal" autocomplete="off"
+                 value="{{ values.get('alloc_' ~ inv.id, '') if prefix == 'pay' else '' }}" data-left="{{ inv.balance }}" placeholder="0">
+          <button type="button" class="quiet" data-fill="{{ prefix }}-{{ inv.id }}" aria-label="Fill bill {{ inv.invoice_no }}" hidden>Fill</button>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="small muted" data-summary aria-live="polite"></p>
+  </fieldset>
+{% endmacro %}
+
+<div class="detail-grid">
+<div class="col-main">
+<section class="card" aria-labelledby="pay">
+  <h2 id="pay">{{ ui.icon('wallet') }}Record a payment</h2>
+  <form method="post" action="/customers/{{ c.id }}/payments" class="stack" data-pay-form>{{ csrf_input(request) }}
+    <div class="form-grid">
+      <div class="field">
+        <label for="amount">Amount received (₹)</label>
+        <input id="amount" name="amount" inputmode="decimal" autocomplete="off" required value="{{ values.get('amount', '') }}" data-total>
+      </div>
+      <div class="field">
+        <label for="received_on">Received on</label>
+        <input id="received_on" name="received_on" type="date" max="{{ today.isoformat() }}" value="{{ values.get('received_on', today.isoformat()) }}" required>
+      </div>
+      <div class="field">
+        <label for="mode">Paid by</label>
+        <select id="mode" name="mode">{% for v, label in modes %}<option value="{{ v }}" {{ 'selected' if values.get('mode') == v }}>{{ label }}</option>{% endfor %}</select>
+      </div>
+      <div class="field">
+        <label for="note">Note <span class="help">(optional)</span></label>
+        <input id="note" name="note" maxlength="200" value="{{ values.get('note', '') }}" placeholder="e.g. cheque number">
+      </div>
+    </div>
+    {% if owing %}{{ bill_split('pay') }}{% endif %}
+    <div><button>Save payment</button></div>
+  </form>
+</section>
+
+{% if credit > 0 and owing %}
+<section class="card section" aria-labelledby="credit">
+  <h2 id="credit">{{ ui.icon('sparkle') }}Use ₹{{ credit | inr }} credit</h2>
+  <form method="post" action="/customers/{{ c.id }}/credit" class="stack" data-pay-form="credit">{{ csrf_input(request) }}
+    <input type="hidden" value="{{ credit }}" data-total>
+    {{ bill_split('credit') }}
+    <div><button class="secondary">Put credit against these bills</button></div>
+  </form>
+</section>
+{% endif %}
+</div>
+
+<div class="col-side">
+<section class="card" aria-labelledby="received">
+  <h2 id="received">{{ ui.icon('check-circle') }}Received</h2>
+  {% if receipts %}
+  <ul class="list">
+    {% for r in receipts %}
+    <li class="wrap">
+      <div class="grow">
+        <div class="title">₹{{ r.amount | inr }} · {{ r.received_on | when(today) }}</div>
+        <div class="muted small">
+          {% if r.source == 'import' %}Shown as paid in Busy{% else %}{{ dict(modes).get(r.mode, r.mode) }}{% endif %}
+          {%- for p in r.payments %} · Bill {{ p.invoice.invoice_no }} ₹{{ p.amount | inr }}{% endfor %}
+          {%- if r.unallocated > 0 %} · ₹{{ r.unallocated | inr }} credit{% endif %}
+          {%- if r.note %} · {{ r.note }}{% endif %}
+        </div>
+      </div>
+      {% if r.source == 'manual' %}
+      <details class="end">
+        <summary class="small">Undo</summary>
+        <form method="post" action="/receipts/{{ r.id }}/undo">{{ csrf_input(request) }}
+          <button class="danger">Remove this payment</button>
+        </form>
+      </details>
+      {% else %}<span class="badge info end">From Busy</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ ui.empty('clear', 'No payments recorded yet.') }}
+  {% endif %}
+</section>
+</div>
+</div>
+<script src="/static/pay.js?v={{ asset_v }}" defer></script>
+{% endblock %}

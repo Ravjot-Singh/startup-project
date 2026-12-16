@@ -64,5 +64,7 @@ def test_pages_mark_their_live_parts(logged_in, db):
     assert 'id="live-needs" data-live' in logged_in.get("/").text
     assert 'id="live-sent" data-live' in logged_in.get("/messages").text
     page = logged_in.get(f"/customers/{c.id}").text
-    assert 'id="live-remind" data-live' in page and "/static/live.js" in page
+    assert 'id="live-summary" data-live' in page and "/static/live.js" in page
+    page = logged_in.get(f"/customers/{c.id}/messages").text
+    assert 'id="live-upcoming" data-live' in page and 'id="live-sent" data-live' in page
     assert "Run the scheduler now" in logged_in.get("/").text

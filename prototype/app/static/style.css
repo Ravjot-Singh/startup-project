@@ -435,3 +435,50 @@ img.qr, img[data-waweb="qr"] { display: block; max-width: 100%; height: auto; im
 input[type="file"]::file-selector-button { font: inherit; font-weight: 750; color: var(--accent-strong); background: var(--accent-soft);
   border: 0; border-radius: var(--pill); padding: 8px 16px; margin-right: 12px; cursor: pointer; }
 input[type="file"]::file-selector-button:hover { background: var(--accent); color: var(--accent-text); }
+
+/* ---------- summary cards: a section in one line; the whole card opens its full page ---------- */
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; margin: 18px 0; }
+.summary-card { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 16px 16px 16px 18px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); color: var(--text); text-decoration: none;
+  transition: transform .15s, box-shadow .15s, border-color .15s; }
+.summary-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); color: var(--text); }
+.summary-card:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.summary-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.summary-title { font-weight: 800; font-size: 1.05rem; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.summary-line { color: var(--muted); font-size: .92rem; font-weight: 600; overflow-wrap: anywhere; }
+.summary-go { color: var(--muted); flex: none; }
+.summary-card:hover .summary-go { color: var(--accent-strong); }
+.summary-card.danger { border-color: color-mix(in srgb, var(--danger) 30%, var(--border)); }
+.summary-card.warn { border-color: color-mix(in srgb, var(--sun) 45%, var(--border)); }
+
+/* a sub-page's header: back link, then who it's about */
+.sub-head { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+.sub-head h1 { margin: 0; }
+.sub-head .muted { margin: 2px 0 0; }
+
+/* label / value rows on detail pages */
+dl.facts { margin: 0; display: grid; gap: 2px; }
+.fact { display: grid; grid-template-columns: minmax(130px, 34%) 1fr; gap: 12px; padding: 10px 0; border-top: 1px dashed var(--border); }
+.fact:first-child { border-top: 0; padding-top: 2px; }
+.fact dt { color: var(--muted); font-weight: 700; }
+.fact dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .fact { grid-template-columns: 1fr; gap: 2px; } }
+
+/* the text of a message, as the customer sees it */
+.bubble { position: relative; background: var(--accent-soft); color: var(--text); border-radius: 18px 18px 18px 6px; padding: 14px 16px; white-space: pre-wrap;
+  overflow-wrap: anywhere; line-height: 1.55; max-width: 62ch; }
+.bubble.muted-bubble { background: var(--surface-2); }
+.row-link { color: var(--text); text-decoration: none; display: block; }
+.row-link:hover .title { color: var(--accent-strong); }
+.list .line-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.default-note { color: var(--muted); font-size: .9rem; font-weight: 600; margin: 4px 0 12px; }
+.default-note strong { color: var(--text); }
+.steps-howto { counter-reset: step; list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 10px; }
+.steps-howto li { counter-increment: step; display: flex; gap: 12px; align-items: flex-start; }
+.steps-howto li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--sun); color: #3d2000; font-weight: 850; }
+.steps-howto li.done::before { content: "✓"; background: var(--ok); color: var(--surface); }
+.tg-invite { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: start; }
+@media (max-width: 640px) { .tg-invite { grid-template-columns: 1fr; } .tg-invite img.qr { margin: 0 auto; } }
+.sub-head .chan { width: 48px; height: 48px; border-radius: 16px; }
+.sub-head .chan .icon { width: 26px; height: 26px; }

@@ -14,7 +14,6 @@ from markupsafe import Markup
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-import segno
 
 from app import bills, catalogue, channels, clock, config, payments, settings, ui
 from app.dashboard import build_today, sending_status
@@ -156,50 +155,10 @@ def customers(request: Request, q: str = "", missing: str = "", db: Session = De
 
 
 def _customer_page(request: Request, db: Session, c: Customer, error: str | None = None,
-                   values: dict | None = None, status_code: int = 200):
-    invoices = db.scalars(select(Invoice).where(Invoice.customer_id == c.id).order_by(Invoice.due_date.desc())).all()
-    logs = db.scalars(select(Message).where(Message.customer_id == c.id, Message.status != QUEUED)
-                      .order_by(Message.id.desc()).limit(20)).all()
-    upcoming = db.scalars(select(Message).where(Message.customer_id == c.id, Message.status == QUEUED)
-                          .order_by(Message.scheduled_for)).all()
-    replies = db.scalars(select(InboundMessage).where(InboundMessage.customer_id == c.id).order_by(InboundMessage.id.desc()).limit(20)).all()
-    receipts = db.scalars(
-        select(Receipt).options(selectinload(Receipt.payments).joinedload(Payment.invoice))
-        .where(Receipt.customer_id == c.id, Receipt.source != OPENING)
-        .order_by(Receipt.received_on.desc(), Receipt.id.desc()).limit(20)
-    ).all()
-    today = clock.today()
-    owing = sorted((i for i in invoices if i.status in OWING_STATUSES and i.balance > 0), key=lambda i: (i.due_date, i.id))
-    unpaid = [i for i in owing if i.status in UNPAID_STATUSES]
-    return render(request, "customer_detail.html", {
-        "reach": _reach(db, c),
-        "c": c, "invoices": invoices, "owing": owing, "logs": logs, "upcoming": upcoming, "replies": replies, "receipts": receipts,
-        "modes": list(payments.MODES.items()), "credit": payments.customer_credit(db, c.id),
-        "due": sum((i.balance for i in unpaid), Decimal(0)),
-        "overdue": sum((i.balance for i in unpaid if i.days_overdue(today) > 0), Decimal(0)),
-        "error": error or request.query_params.get("error"), "values": values or {},
-    }, status_code=status_code)
+                   values: dict | None = None, status_code: int = 200, page: str = "hub"):
+    from app.routes.customer_pages import customer_page
 
-
-def _reach(db: Session, c: Customer) -> dict:
-    """How this customer can be messaged: shown in the "How we reach them" card."""
-    enabled = config.enabled_channels()
-    out = {"enabled": enabled, "extra": any(ch in enabled for ch in ("waweb", "telegram")),
-           "choices": [ch for ch in channels.CHOICES if ch == "auto" or ch in enabled],
-           "can_message": bool((c.phone or c.telegram_chat_id) and c.whatsapp_opt_in)}
-    if "telegram" in enabled and not c.telegram_chat_id:
-        from app.channels.telegram import invite_link
-
-        link = invite_link(db, c)
-        out["tg_link"] = link
-        out["tg_code"] = c.telegram_link_code
-        # A PNG with whole-pixel squares on white (scanned off a laptop screen, often in dark mode): the
-        # lowest error level keeps the code small, so each square is big and sharp.
-        out["tg_qr"] = segno.make(link, error="l", micro=False).png_data_uri(scale=8, border=4, dark="black", light="white") if link else None
-    if "waweb" in enabled:
-        out["waweb_allowed"] = bool(c.phone and c.phone in settings.waweb_allow_phones(db))
-        out["waweb_known_only"] = settings.get_bool(db, "waweb_known_only")
-    return out
+    return customer_page(request, db, c, page, error, values, status_code)
 
 
 @router.post("/customers/{cid}/channel")
@@ -207,12 +166,12 @@ def customer_channel(cid: int, request: Request, channel: str = Form("auto"), db
                      user: str = Depends(require_login)):
     c = db.get(Customer, cid) or _404()
     if channel != "auto" and channel not in config.enabled_channels():
-        return redirect(f"/customers/{cid}?error=" + quote_plus("That channel is switched off"))
+        return redirect(f"/customers/{cid}/sending?error=" + quote_plus("That channel is switched off"))
     c.channel = channel
     db.commit()
     flash(request, f"{c.display_name}: messages go by {channels.label(channel).lower()}"
                    + (" (the first channel that can reach them)." if channel == "auto" else ", or the next channel if that can't reach them."))
-    return redirect(f"/customers/{cid}#reach")
+    return redirect(f"/customers/{cid}/sending#mode")
 
 
 @router.post("/customers/{cid}/telegram/disconnect")
@@ -222,7 +181,7 @@ def customer_telegram_disconnect(cid: int, request: Request, db: Session = Depen
     c.telegram_link_code = None  # the old invite link stops working; a new one is made
     db.commit()
     flash(request, f"Telegram disconnected for {c.display_name}.")
-    return redirect(f"/customers/{cid}#reach")
+    return redirect(f"/customers/{cid}/sending#mode")
 
 
 @router.get("/customers/{cid}", response_class=HTMLResponse)
@@ -249,7 +208,7 @@ def customer_edit(
     c = db.get(Customer, cid) or _404()
     if marketing_opt_in and not c.marketing_opt_in:
         if not consent_source.strip():
-            return redirect(f"/customers/{cid}?error=" + quote_plus("Say how they agreed to offers (e.g. asked in person on 18 Nov)"))
+            return redirect(f"/customers/{cid}/details?error=" + quote_plus("Say how they agreed to offers (e.g. asked in person on 18 Nov)"))
         c.marketing_consent_at, c.marketing_consent_source = clock.now(), consent_source.strip()[:200]
     elif not marketing_opt_in:
         c.marketing_consent_at = c.marketing_consent_source = None
@@ -260,7 +219,7 @@ def customer_edit(
     if phone.strip():
         normalized = normalize_phone(phone)
         if not normalized:
-            return redirect(f"/customers/{cid}?error=That+doesn%27t+look+like+a+mobile+number")
+            return redirect(f"/customers/{cid}/details?error=That+doesn%27t+look+like+a+mobile+number")
         c.phone = normalized
     else:
         c.phone = None
@@ -268,7 +227,7 @@ def customer_edit(
     c.whatsapp_opt_in, c.reminders_paused = whatsapp_opt_in, reminders_paused
     db.commit()
     flash(request, "Saved.")
-    return redirect(f"/customers/{cid}")
+    return redirect(f"/customers/{cid}/details")
 
 
 def _allocations(form) -> dict[int, Decimal | None]:
@@ -297,13 +256,13 @@ async def record_payment(cid: int, request: Request, db: Session = Depends(get_d
                                           str(form.get("note") or "").strip()[:200], _allocations(form))
     except payments.PaymentError as e:
         db.rollback()
-        return _customer_page(request, db, c, error=str(e), values=values, status_code=400)
+        return _customer_page(request, db, c, error=str(e), values=values, status_code=400, page="payments")
     split = receipt.allocated
     text = f"₹{ui.inr(receipt.amount)} received."
     if receipt.unallocated > 0:
         text += f" ₹{ui.inr(receipt.unallocated)} kept as credit." if split > 0 else " Kept as credit; put it against bills when you're ready."
     flash(request, text)
-    return redirect(f"/customers/{cid}")
+    return redirect(f"/customers/{cid}/payments")
 
 
 @router.post("/customers/{cid}/credit", response_class=HTMLResponse)
@@ -314,9 +273,9 @@ async def use_credit(cid: int, request: Request, db: Session = Depends(get_db), 
         used = payments.apply_credit(db, c, _allocations(form))
     except payments.PaymentError as e:
         db.rollback()
-        return _customer_page(request, db, c, error=str(e), status_code=400)
+        return _customer_page(request, db, c, error=str(e), status_code=400, page="payments")
     flash(request, f"₹{ui.inr(used)} of credit put against bills.")
-    return redirect(f"/customers/{cid}")
+    return redirect(f"/customers/{cid}/payments")
 
 
 @router.post("/receipts/{rid}/undo")
@@ -326,9 +285,9 @@ def undo_payment(rid: int, request: Request, db: Session = Depends(get_db), user
     try:
         payments.undo_receipt(db, r)
     except payments.PaymentError as e:
-        return redirect(f"/customers/{cid}?error=" + quote_plus(str(e)))
+        return redirect(f"/customers/{cid}/payments?error=" + quote_plus(str(e)))
     flash(request, f"Payment of ₹{ui.inr(amount)} removed.")
-    return redirect(f"/customers/{cid}")
+    return redirect(f"/customers/{cid}/payments")
 
 
 @router.post("/customers/{cid}/send-now")
@@ -343,7 +302,7 @@ def send_reminder_now(cid: int, request: Request, db: Session = Depends(get_db),
         flash(request, f"Couldn't send just now ({msg.error}). It will be tried again in a few minutes.", "warn")
     else:
         flash(request, f"Not sent: {msg.error}.", "warn")
-    return redirect(f"/customers/{cid}")
+    return redirect(safe_next(request.query_params.get("next"), f"/customers/{cid}/messages"))
 
 
 @router.post("/customers/{cid}/remind-later", response_class=HTMLResponse)
@@ -367,9 +326,9 @@ def remind_later(
     except engine.ScheduleError as e:
         db.rollback()
         values = {"on": on, "at": at, "note": note, "promise": "true" if promise else ""}
-        return _customer_page(request, db, c, error=str(e), values=values, status_code=400)
+        return _customer_page(request, db, c, error=str(e), values=values, status_code=400, page="messages")
     flash(request, f"Reminder set {ui.when_phrase(when.date(), clock.today(), 'for')} at {when:%H:%M}.")
-    return redirect(f"/customers/{cid}")
+    return redirect(f"/customers/{cid}/messages")
 
 
 @router.post("/messages/{mid}/cancel")
@@ -380,7 +339,7 @@ def cancel_reminder(mid: int, request: Request, db: Session = Depends(get_db), u
         flash(request, "Reminder cancelled.")
     except engine.ScheduleError as e:
         flash(request, str(e), "warn")
-    return redirect(f"/customers/{m.customer_id}")
+    return redirect(f"/customers/{m.customer_id}/messages")
 
 
 @router.post("/messages/{mid}/promise-done")
@@ -397,7 +356,7 @@ def toggle_customer_pause(cid: int, request: Request, db: Session = Depends(get_
     c.reminders_paused = not c.reminders_paused
     db.commit()
     flash(request, f"Reminders {'paused' if c.reminders_paused else 'resumed'} for {c.display_name}.")
-    return redirect(f"/customers/{cid}")
+    return redirect(safe_next(request.query_params.get("next"), f"/customers/{cid}/sending"))
 
 
 @router.get("/invoices/{iid}/pdf")
@@ -419,7 +378,7 @@ def send_bill(iid: int, request: Request, db: Session = Depends(get_db), user: s
         flash(request, f"Couldn't send bill {inv.invoice_no} just now ({msg.error}). It will be tried again in a few minutes.", "warn")
     else:
         flash(request, f"Bill {inv.invoice_no} not sent: {msg.error}.", "warn")
-    return redirect(f"/customers/{inv.customer_id}")
+    return redirect(f"/customers/{inv.customer_id}/bills")
 
 
 @router.post("/invoices/{iid}/dispute")
@@ -433,7 +392,7 @@ def toggle_dispute(iid: int, request: Request, db: Session = Depends(get_db), us
         inv.status = DISPUTED
         flash(request, f"Bill {inv.invoice_no} marked disputed. It's left out of reminders.")
     db.commit()
-    return redirect(f"/customers/{inv.customer_id}")
+    return redirect(f"/customers/{inv.customer_id}/bills")
 
 
 @router.get("/call-list", response_class=HTMLResponse)

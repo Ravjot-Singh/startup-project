@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ m | message_label }} · {{ c.display_name }}{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+<a class="back" href="/customers/{{ c.id }}/messages">{{ ui.icon('arrow-left') }} {{ c.display_name }}: messages</a>
+<div class="sub-head">{{ ui.channel_icon(m.channel or m.channel_choice or c.channel) }}<div>
+  <h1>{{ m | message_label }}</h1>
+  <p class="muted">To {{ c.display_name }}</p>
+</div></div>
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+
+<div class="detail-grid" id="live-message" data-live>
+<div class="col-main">
+<section class="card" aria-labelledby="text-h">
+  <div class="card-head">
+    <h2 id="text-h">{{ ui.icon('chat') }}{{ 'What it will say' if editable else 'What was sent' }}</h2>
+    <span class="badge {{ m.status }}" data-status-for="{{ m.id }}">{{ m.status | status_label }}</span>
+  </div>
+  <div class="bubble {{ '' if m.is_sent else 'muted-bubble' }}">{{ text or '—' }}</div>
+  {% if editable and data_editable %}<p class="muted small">The wording is the approved template. The amounts and bills are filled in when it goes out, from what's owed then{% if m.amount_override or m.date_override %}, with your changes{% endif %}.</p>{% endif %}
+</section>
+
+{% if editable %}
+<section class="card section" aria-labelledby="edit-h" id="edit">
+  <h2 id="edit-h">{{ ui.icon('edit') }}Change it</h2>
+  <form method="post" action="/messages/{{ m.id }}/edit" class="form-grid">{{ csrf_input(request) }}
+    <div class="field"><label for="on">Date</label><input id="on" name="on" type="date" min="{{ today.isoformat() }}" value="{{ values.on }}" required></div>
+    <div class="field"><label for="at">Time</label><input id="at" name="at" type="time" value="{{ values.at }}" required></div>
+    <div class="field">
+      <label for="channel">Send by</label>
+      <select id="channel" name="channel">
+        {% for ch in reach.choices %}<option value="{{ ch }}" {{ 'selected' if values.channel == ch }}>{{ ('Their usual (' ~ ((c.channel or 'auto') | channel_label) ~ ')') if ch == 'auto' else ch | channel_label }}</option>{% endfor %}
+      </select>
+    </div>
+    {% if data_editable %}
+    <div class="field">
+      <label for="amount">Amount to ask for (₹) <span class="help">(empty: what's due)</span></label>
+      <input id="amount" name="amount" inputmode="decimal" autocomplete="off" value="{{ values.amount }}" placeholder="{{ m.amount_due | inr if m.amount_due else '' }}">
+    </div>
+    <div class="field">
+      <label for="date">Date in the message <span class="help">(empty: the due date)</span></label>
+      <input id="date" name="date" type="date" value="{{ values.date }}">
+    </div>
+    {% endif %}
+    <div class="field"><button>Save changes</button></div>
+  </form>
+  <div class="actions section">
+    <form method="post" action="/messages/{{ m.id }}/send-now">{{ csrf_input(request) }}<button class="sun">{{ ui.icon('send') }} Send it now</button></form>
+    <form method="post" action="/messages/{{ m.id }}/cancel">{{ csrf_input(request) }}<button class="quiet">Cancel this message</button></form>
+  </div>
+</section>
+{% endif %}
+</div>
+
+<div class="col-side">
+<section class="card" aria-labelledby="facts-h">
+  <h2 id="facts-h">{{ ui.icon('list') }}Details</h2>
+  <dl class="facts">
+    {% if editable %}
+    {{ ui.fact('Goes out', ui.at_time(m.scheduled_for, today) if m.scheduled_for else 'Next run') }}
+    {{ ui.fact('Send by', (m.channel_choice or c.channel or 'auto') | channel_label) }}
+    {% else %}
+    {{ ui.fact('Sent', ui.at_time(m.sent_at, today) if m.sent_at else '—') }}
+    {{ ui.fact('Went by', m.channel | channel_label if m.channel else '—') }}
+    {% if m.channel_choice %}{{ ui.fact('You chose', m.channel_choice | channel_label) }}{% endif %}
+    {% endif %}
+    {{ ui.fact('Kind', m | message_label) }}
+    {% if m.template_name %}{{ ui.fact('Template', m.template_name | tone) }}{% endif %}
+    {% if m.amount_due %}{{ ui.fact('Balance at the time', '₹' ~ (m.amount_due | inr)) }}{% endif %}
+    {% if m.amount_override %}{{ ui.fact('Asks for', '₹' ~ (m.amount_override | inr)) }}{% endif %}
+    {% if m.date_override %}{{ ui.fact('Date in the message', m.date_override | when(today)) }}{% endif %}
+    {% if m.invoice_nos %}{{ ui.fact('Bills', m.invoice_nos | replace(',', ', ')) }}{% endif %}
+    {% if m.note %}{{ ui.fact('Your note', m.note) }}{% endif %}
+    {% if m.attempts %}{{ ui.fact('Tries', m.attempts) }}{% endif %}
+    {% if m.error %}{{ ui.fact('Why not sent' if not m.is_sent else 'Note', m.error) }}{% endif %}
+    {{ ui.fact('Made', ui.at_time(m.created_at, today)) }}
+  </dl>
+</section>
+</div>
+</div>
+{% endblock %}

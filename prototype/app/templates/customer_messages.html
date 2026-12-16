@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Messages · {{ c.display_name }}{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block content %}
+{{ ui.sub_head(c, 'Messages', 'What goes out to them and when. Tap a message to see it in full or change it before it goes.') }}
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+
+<section class="card" aria-labelledby="up-h" id="live-upcoming" data-live>
+  <div class="card-head">
+    <h2 id="up-h">{{ ui.icon('clock') }}Coming up</h2>
+    {% if due > 0 and reach.can_message %}
+    <form method="post" action="/customers/{{ c.id }}/send-now">{{ csrf_input(request) }}
+      <button class="sun">{{ ui.icon('send') }} Send reminder now</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if upcoming or next %}
+  <ul class="list">
+    {% for m in upcoming %}
+    <li class="rail rail-warn">
+      {{ ui.channel_icon(m.channel_choice or c.channel) }}
+      <a class="grow row-link" href="/messages/{{ m.id }}">
+        <div class="title">{{ m | message_label }} · {{ ui.at_time(m.scheduled_for, today) }}</div>
+        <div class="muted small line-1">{{ previews[m.id] }}</div>
+        <div class="muted small">By {{ (m.channel_choice or c.channel or 'auto') | channel_label }}{% if m.amount_override %} · asks for ₹{{ m.amount_override | inr }}{% endif %}{% if m.note %} · {{ m.note }}{% endif %}{% if m.attempts %} · tried {{ m.attempts }}×{% endif %}</div>
+      </a>
+      <span class="end"><span class="badge queued">Waiting</span></span>
+    </li>
+    {% endfor %}
+    {% if next %}
+    <li class="rail">
+      {{ ui.channel_icon(c.channel) }}
+      <div class="grow">
+        <div class="title">Automatic: {{ next.rule.template_name | tone }} · {{ ui.at_time(next.at, today) }}</div>
+        <div class="muted small line-1">{{ next.preview }}</div>
+        <div class="muted small">From the reminder days · asks for ₹{{ next.content.focus_amount | inr }} as things stand</div>
+      </div>
+      <form method="post" action="/customers/{{ c.id }}/plan-next" class="end">{{ csrf_input(request) }}
+        <button class="secondary">{{ ui.icon('edit') }} Change</button>
+      </form>
+    </li>
+    {% endif %}
+  </ul>
+  {% else %}
+  {{ ui.empty('clear', 'Nothing planned.', 'Reminders appear here when a bill reaches one of their reminder days.' if not c.reminders_paused else 'Reminders are paused for this customer.') }}
+  {% endif %}
+  <details class="section" data-key="remind-later" {{ 'open' if values.get('on') }}>
+    <summary>Remind on a date and time</summary>
+    <form method="post" action="/customers/{{ c.id }}/remind-later" class="form-grid">{{ csrf_input(request) }}
+      <div class="field">
+        <label for="on">Date</label>
+        <input id="on" name="on" type="date" min="{{ today.isoformat() }}" value="{{ values.get('on', '') }}" required>
+      </div>
+      <div class="field">
+        <label for="at">Time</label>
+        <input id="at" name="at" type="time" value="{{ values.get('at', '11:00') }}" required>
+      </div>
+      <div class="field">
+        <label for="remind-note">Note for yourself <span class="help">(optional)</span></label>
+        <input id="remind-note" name="note" maxlength="200" value="{{ values.get('note', '') }}" placeholder="e.g. said he'll pay after Diwali">
+      </div>
+      <label class="check"><input type="checkbox" name="promise" value="true" {{ 'checked' if values.get('promise') }}> They promised to pay by this date</label>
+      <div class="field"><button>Set reminder</button></div>
+    </form>
+    <p class="muted small">If they promised and nothing comes in by then, it shows under Needs you on the Today page.</p>
+  </details>
+</section>
+
+<section class="card section" aria-labelledby="sent-h" id="live-sent" data-live>
+  <h2 id="sent-h">{{ ui.icon('send') }}Sent</h2>
+  {% if sent or replies %}
+  <ul class="list">
+    {% for r in replies %}
+    <li>
+      <span class="item-icon">{{ ui.icon('chat') }}</span>
+      <div class="grow">
+        <div class="title">They replied · {{ ui.at_time(r.received_at, today) }}</div>
+        <div class="muted small">“{{ r.text }}”</div>
+      </div>
+    </li>
+    {% endfor %}
+    {% for l in sent %}
+    <li>
+      {{ ui.channel_icon(l.channel) }}
+      <a class="grow row-link" href="/messages/{{ l.id }}">
+        <div class="title">{{ l | message_label }} · {{ ui.at_time(l.sent_at or l.updated_at or l.created_at, today) }}</div>
+        <div class="muted small line-1">{{ l.message_preview or l.error or '' }}</div>
+        <div class="muted small">{{ l.channel | channel_label if l.channel else 'Not sent' }}{% if l.amount_due %} · ₹{{ l.amount_due | inr }}{% endif %}</div>
+      </a>
+      <span class="badge {{ l.status }} end" data-status-for="{{ l.id }}">{{ l.status | status_label }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ ui.empty('messages', 'No messages yet.') }}
+  {% endif %}
+</section>
+{% endblock %}

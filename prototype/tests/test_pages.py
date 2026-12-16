@@ -54,9 +54,16 @@ def test_every_page_renders_with_data(logged_in, data, url):
 
 
 def test_customer_detail_and_missing_customer(logged_in, data):
-    r = logged_in.get(f"/customers/{data['customer'].id}")
-    assert r.status_code == 200 and "INV-1" in r.text
+    cid = data['customer'].id
+    r = logged_in.get(f"/customers/{cid}")
+    assert r.status_code == 200 and "1 unpaid" in r.text  # the hub: one line per section
+    for section in ("messages", "bills", "payments", "sending", "details"):
+        assert f'href="/customers/{cid}/{section}"' in r.text
+        assert logged_in.get(f"/customers/{cid}/{section}").status_code == 200
+    assert "INV-1" in logged_in.get(f"/customers/{cid}/bills").text
     assert logged_in.get("/customers/99999").status_code == 404
+    assert logged_in.get("/customers/99999/bills").status_code == 404
+    assert logged_in.get(f"/customers/{cid}/nothing").status_code == 404
 
 
 def test_post_without_csrf_token_is_rejected(logged_in, data):
@@ -275,7 +282,8 @@ def test_leftover_becomes_credit_then_used_on_a_bill(logged_in, db, data):
     c, inv = data["customer"], data["invoice"]
     page = _pay(logged_in, c.id, amount="6000", **{f"alloc_{inv.id}": "4000"})
     assert page.status_code == 303
-    html = logged_in.get(f"/customers/{c.id}").text
+    assert page.headers["location"] == f"/customers/{c.id}/payments"
+    html = logged_in.get(f"/customers/{c.id}/payments").text
     assert "₹2,000 kept as credit" in html and "Use ₹2,000 credit" in html
     r = logged_in.post(f"/customers/{c.id}/credit", data={"csrf_token": logged_in.csrf, f"alloc_{inv.id}": "1000"})
     assert r.status_code == 303
@@ -324,8 +332,9 @@ def test_remind_later_then_cancel(logged_in, db, data):
     assert r.status_code == 303
     m = db.query(Message).one()
     assert m.kind == "one_off" and m.is_promise and m.scheduled_for.strftime("%H:%M") == "15:30"
-    page = logged_in.get(f"/customers/{c.id}").text
-    assert "Payment promised: reminder" in page and "after market day" in page
+    page = logged_in.get(f"/customers/{c.id}/messages").text
+    assert "Promise reminder" in page and "after market day" in page and f'href="/messages/{m.id}"' in page
+    assert "after market day" in logged_in.get(f"/messages/{m.id}").text
     logged_in.post(f"/messages/{m.id}/cancel", data={"csrf_token": logged_in.csrf})
     db.refresh(m)
     assert m.status == "cancelled"
@@ -441,7 +450,7 @@ def test_send_bill_button(logged_in, db, data):
     from app.models import Message
 
     inv = data["invoice"]
-    page = logged_in.get(f"/customers/{data['customer'].id}").text
+    page = logged_in.get(f"/customers/{data['customer'].id}/bills").text
     assert f'action="/invoices/{inv.id}/send"' in page and "View PDF (summary)" in page
     r = logged_in.post(f"/invoices/{inv.id}/send", data={"csrf_token": logged_in.csrf}, follow_redirects=True)
     assert "Bill INV-1 sent to Sharma Store." in r.text

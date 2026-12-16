@@ -192,8 +192,12 @@ def test_webhook_is_off_without_a_bot(client, monkeypatch):
 
 def test_customer_page_shows_the_invite_and_saves_the_channel(bot, logged_in, db):
     c = make_customer(db)
-    page = logged_in.get(f"/customers/{c.id}").text
-    assert "How we reach them" in page and "https://t.me/abc_dues_bot?start=" in page
+    logged_in.get(f"/customers/{c.id}")
+    page = logged_in.get(f"/customers/{c.id}/sending").text
+    assert f'href="/customers/{c.id}/telegram"' in page
+    assert db.get(Customer, c.id).telegram_link_code is None  # no invite until it's asked for
+    page = logged_in.get(f"/customers/{c.id}/telegram").text
+    assert "https://t.me/abc_dues_bot?start=" in page
     code = db.get(Customer, c.id).telegram_link_code
     assert 'src="data:image/png;base64,' in page and f"/start {code}" in page  # a sharp QR, and the typed fallback
     r = logged_in.post(f"/customers/{c.id}/channel", data={"csrf_token": logged_in.csrf, "channel": "telegram"})
