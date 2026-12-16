@@ -505,3 +505,7 @@ dl.facts { margin: 0; display: grid; gap: 2px; }
 .pay-card .pay-qr { display: block; margin: 14px auto 4px; border-radius: 14px; background: #fff; padding: 6px; }
 .pay-upi { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .pay-upi code { font-size: 1rem; font-weight: 700; }
+/* Long words (pay links, codes) never make a column wider than the screen */
+.detail-grid > * { min-width: 0; }
+.list > li > .grow { min-width: 0; }
+.list .line-1 a { overflow-wrap: anywhere; }

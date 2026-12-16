@@ -390,7 +390,7 @@ def bill_paid(iid: int, request: Request, how: str = Form("full"), amount: str =
         on = _date(received_on) or clock.today()
         if on > clock.today():
             raise payments.PaymentError("The date can't be in the future")
-        receipt = payments.record_payment(db, c, money, on, mode, f"Bill {inv.invoice_no}", {inv.id: money})
+        receipt = payments.record_payment(db, c, money, on, mode, None, {inv.id: money})  # the bill shows in its split
     except payments.PaymentError as e:
         db.rollback()
         return redirect(back + "?error=" + quote_plus(str(e)))

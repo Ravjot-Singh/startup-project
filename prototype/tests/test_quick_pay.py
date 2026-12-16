@@ -29,7 +29,7 @@ def test_paid_in_full_records_against_that_bill_only(logged_in, db):
     db.refresh(new), db.refresh(old)
     assert new.status == "paid" and old.amount_paid == 0
     rec = db.query(Receipt).one()
-    assert (rec.amount, rec.mode, rec.note) == (Decimal(500), "upi", "Bill H-2")
+    assert (rec.amount, rec.mode, [p.invoice_id for p in rec.payments]) == (Decimal(500), "upi", [new.id])
     assert db.query(Message).count() == 0  # no receipt unless ticked
 
 

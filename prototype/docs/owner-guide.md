@@ -29,6 +29,9 @@ That's it. Everything under **Going out today** is sent by the app on its own.
 
 ## The first time
 
+- **Your business details.** Settings → **Your business**: your business name, **UPI ID** (where customers
+  pay, like yourname@okaxis), phone and address. They appear in every message, on bill summaries and on the
+  pay page.
 - **Customers' mobile numbers.** Busy's outstanding report usually has no phone numbers. Once, upload
   the customer (party) list with mobile numbers under *Customer list with mobile numbers* on the same upload page.
 - **Check the reminder schedule** under Settings → Reminder schedule. By default there is a gentle message
@@ -40,19 +43,55 @@ That's it. Everything under **Going out today** is sent by the app on its own.
   They are matched by the bill number in the file name. Without them, the app makes a neat one-page bill
   with a UPI QR code.
 
+## Customers and bills without Busy
+
+- **New customer**: Customers → **New customer**. Name, shop, WhatsApp number, area, salesman and credit
+  days. If a Busy upload later has the same name, it is matched to this customer.
+- **Add a bill**: open the customer → **Bills** → **Add a bill**. Bill number, amount, bill date and pay-by date
+  (filled from their credit days), and the bill PDF if you have one. Tick *Send it now* to send it straight
+  away. Reminders include it from then on, like a bill from Busy.
+- A full Busy upload never marks a hand-entered bill as paid (it was never in Busy). If Busy later has the
+  same bill number, the upload simply updates it.
+- **Remove** appears on a hand-entered bill that has no payments, for one added by mistake.
+
 ## Recording a payment
 
-Open the customer (Customers tab, search by name, shop or number), then **Record payment** (or the **Payments** card):
+**Quickest:** open the customer → **Bills**, and under the bill press **Record money for this bill**:
+
+- **Paid in full** records the whole balance of that bill;
+- for a part payment, type the amount and press **Save part payment**.
+
+Choose how it was paid and the date. Tick **Send a receipt** to message the customer "we received Rs. X,
+thank you" with what is still due (it starts unticked, so you decide each time).
+
+**For one payment across several bills**, open the customer → **Record payment** (or the **Payments** card):
 
 1. Enter the amount, how it was paid and the date.
 2. Under **Which bills does it pay?**, tick the bills and adjust the split if needed.
-3. **Save payment.**
+3. Tick **Send a receipt** if you want, then **Save payment**.
 
 Money left over is kept as credit and can be used on later bills (*Put credit against these bills*). Made a
 mistake? Under *Payments received*, use **Remove this payment**.
 
 When a later Busy upload shows *less* paid than you recorded, your payment is kept. The bill shows **Busy not
 updated yet** so you know to enter it in Busy. Uploads never lower a payment you recorded.
+
+## Pay links
+
+Every reminder, bill and receipt carries a **pay link** the customer taps to pay (WhatsApp and Telegram
+don't open plain UPI codes, so it is a normal web link).
+
+- **Razorpay (test mode for now).** With Razorpay test keys set up (see `docs/demo-channels.md`), the link opens
+  Razorpay's payment page. When the customer pays, **the payment is recorded by itself** within about a
+  minute, split across their bills oldest first, marked **Pay link** under *Received*. It is checked every
+  minute, when they come back from Razorpay, and when you open their **Payments** page (or press **Check
+  payments now**). This works even while sending is paused. Test mode means no real money moves.
+- **Without Razorpay**, the link opens the app's own page with the amount, a UPI QR code and an **Open UPI app**
+  button to your UPI ID. The money goes straight to your bank, so record it yourself (quick buttons above).
+  This page works when the app is online (on your own computer only you can open it).
+- Each message's page shows its pay link and whether it was paid; the **Payments** page lists the links sent.
+- To message customers automatically when they pay by link: Settings → Your business → **Send a receipt for
+  link payments** (off at first).
 
 ## Reminders
 

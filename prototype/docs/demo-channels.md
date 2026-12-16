@@ -76,6 +76,28 @@ what people write to it or to the bot is never stored or shown. A customer's mes
 known to the demo number, and STOP / START still switch their messages off and on (the customer page shows
 it). Replies on the WhatsApp Business (Meta) number still appear under *Needs you* as before.
 
+## Pay links with Razorpay (test mode, free)
+
+Razorpay is an RBI-authorised payment gateway. In **test mode** it costs nothing, needs no business documents,
+and no real money moves, but a payment made through a link is recorded in the app by itself, which makes a
+good demo.
+
+1. Sign up at razorpay.com, open the Dashboard and switch to **Test Mode** (the toggle at the top).
+2. **Account & Settings → API Keys → Generate Test Key**. Copy the Key ID (it starts with `rzp_test_`) and the
+   Key Secret.
+3. In `prototype/.env` set `RAZORPAY_KEY_ID=rzp_test_...` and `RAZORPAY_KEY_SECRET=...`, then restart
+   `run_local.py`. Settings → Your business now says **Razorpay test mode**. Live keys (`rzp_live_`) are refused.
+4. Send yourself a reminder (on Telegram or the demo number) and tap the `rzp.io` link in it.
+5. Pay by **UPI** with the test UPI ID **success@razorpay** (or a test card from Razorpay's docs).
+6. Within a minute the customer's **Payments** page shows the payment marked *Pay link*, the bill's balance drops,
+   and open pages show "₹… received … by pay link".
+
+Test mode allows only a few dozen links per Razorpay account, so the app reuses a customer's open link
+when the amount is the same; keep demo sends few. Each link stays open for 30 days. For the hosted app you
+can also add a webhook in Razorpay (Account & Settings → Webhooks, URL `https://<your app>/webhooks/razorpay`,
+event `payment_link.paid`, a secret of your choice, set as `RAZORPAY_WEBHOOK_SECRET`). The app checks links
+every minute anyway, so this is optional.
+
 ## A 5-minute demo
 
 1. Start with `python run_local.py`. Open Today in one window and the demo phone / Telegram next to it.

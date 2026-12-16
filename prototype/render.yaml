@@ -47,6 +47,12 @@ services:
         sync: false # this service's own https address, e.g. https://payment-reminders.onrender.com
       - key: TELEGRAM_BOT_TOKEN
         sync: false # from @BotFather; then register the webhook once: python -m app.telegram_setup
+      - key: RAZORPAY_KEY_ID
+        sync: false # test key only (rzp_test_...); empty = pay links open the app's own UPI page
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false # optional: the secret typed into Razorpay -> Webhooks (URL <APP_URL>/webhooks/razorpay)
       - key: TELEGRAM_MODE
         value: webhook
       - key: TELEGRAM_WEBHOOK_SECRET
