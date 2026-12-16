@@ -73,6 +73,8 @@ class Customer(Base):
     # When they first messaged the unofficial WhatsApp (demo) number. That number only writes to people who
     # wrote to it first, which keeps it safe from being reported and banned.
     waweb_known_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Hour of the day (0-23) their automatic reminders go out from; None = the hour in Settings
+    send_hour: Mapped[int | None] = mapped_column(Integer)
 
     invoices: Mapped[list["Invoice"]] = relationship(back_populates="customer")
     receipts: Mapped[list["Receipt"]] = relationship(back_populates="customer")
@@ -196,10 +198,14 @@ class ReminderRule(Base):
     (negative = before). If a day is missed, the step still goes out within GRACE_DAYS."""
 
     __tablename__ = "reminder_rules"
+    __table_args__ = (UniqueConstraint("customer_id", "offset_days", name="uq_rule_customer_offset"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # None: a step of the schedule in Settings, for everyone. Set: a step of that customer's own schedule,
+    # used instead of the one in Settings (a customer with any steps of their own uses only those).
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"), index=True)
     name: Mapped[str] = mapped_column(String(100))
-    offset_days: Mapped[int] = mapped_column(Integer, unique=True)
+    offset_days: Mapped[int] = mapped_column(Integer)
     template_name: Mapped[str] = mapped_column(String(100))  # Meta-approved template name (the tone)
     notify_salesman: Mapped[bool] = mapped_column(Boolean, default=False)
     escalate_to_owner: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -252,6 +258,11 @@ class Message(Base):
     idempotency_key: Mapped[str | None] = mapped_column(String(100), unique=True)
     # The channel that sent it: meta, waweb, telegram or dryrun (empty while waiting)
     channel: Mapped[str | None] = mapped_column(String(10))
+    # The owner's changes to one message before it goes out (None = automatic): the channel to try first,
+    # the amount to ask for ({{3}} and the UPI link) and the date it quotes ({{6}})
+    channel_choice: Mapped[str | None] = mapped_column(String(10))
+    amount_override: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    date_override: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     # Changes whenever the row changes; the live view on the dashboard follows this
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=_now, onupdate=_now, index=True)

@@ -215,7 +215,10 @@ def test_upload_queues_one_pdf_per_new_recent_bill(db, monkeypatch):
     assert len(_bill_messages(db)) == 2
 
 
-def test_queued_bill_waits_for_busy_pdfs_then_sends_them(db):
+def test_queued_bill_waits_for_busy_pdfs_then_sends_them(db, monkeypatch):
+    from app import clock
+
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 11, 18, 11, 0))  # inside sending hours, whatever the real time
     _upload(db, "NEW1,Sharma,10-11-2026,1000,1000,9800000001\n")
     msg = _bill_messages(db)[0]
     p = DryRunProvider()
@@ -226,7 +229,10 @@ def test_queued_bill_waits_for_busy_pdfs_then_sends_them(db):
     assert msg.is_sent and p.media[0][2].data == FAKE_PDF
 
 
-def test_automatic_bill_not_sent_if_paid_before_its_time(db):
+def test_automatic_bill_not_sent_if_paid_before_its_time(db, monkeypatch):
+    from app import clock
+
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 11, 18, 11, 0))  # inside sending hours, whatever the real time
     _upload(db, "NEW1,Sharma,10-11-2026,1000,1000,9800000001\n")
     msg = _bill_messages(db)[0]
     record_payment(db, msg.customer, Decimal(1000), TODAY, allocations={msg.invoice_id: Decimal(1000)})

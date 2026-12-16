@@ -95,8 +95,11 @@ class Content:
     params: list[str]
 
 
-def message_content(customer: Customer, invoices: list[Invoice], today: date) -> Content | None:
-    """Template parameters ({{1}}..{{7}}, see app/whatsapp/templates.py), or None if nothing is owed."""
+def message_content(customer: Customer, invoices: list[Invoice], today: date,
+                    amount: Decimal | None = None, quote_date: date | None = None) -> Content | None:
+    """Template parameters ({{1}}..{{7}}, see app/whatsapp/templates.py), or None if nothing is owed.
+    `amount` and `quote_date` are the owner's changes to one message: the amount it asks for ({{3}}, also
+    in the UPI link) and the date it quotes ({{6}}). The wording stays the approved template's."""
     unpaid = sorted((i for i in invoices if i.status in UNPAID_STATUSES and i.balance > 0), key=lambda i: (i.due_date, i.id))
     if not unpaid:
         return None
@@ -104,7 +107,7 @@ def message_content(customer: Customer, invoices: list[Invoice], today: date) ->
     if not focus:
         first_due = unpaid[0].due_date
         focus = [i for i in unpaid if i.due_date == first_due]
-    focus_amount = sum((i.balance for i in focus), Decimal(0))
+    focus_amount = amount if amount is not None and amount > 0 else sum((i.balance for i in focus), Decimal(0))
     total = sum((i.balance for i in unpaid), Decimal(0))
     nos = ", ".join(i.invoice_no for i in focus[:MAX_INVOICES_IN_MESSAGE])
     if len(focus) > MAX_INVOICES_IN_MESSAGE:
@@ -115,14 +118,38 @@ def message_content(customer: Customer, invoices: list[Invoice], today: date) ->
         fmt_amount(focus_amount),
         fmt_amount(total),
         nos,
-        focus[0].due_date.strftime("%d-%b-%Y"),
+        (quote_date or focus[0].due_date).strftime("%d-%b-%Y"),
         upi_link(focus_amount, f"Dues {customer.code or customer.id}"),
     ]
     return Content(invoices=unpaid, focus=focus, focus_amount=focus_amount, total=total, params=params)
 
 
-def active_rules(db: Session) -> list[ReminderRule]:
-    return list(db.scalars(select(ReminderRule).where(ReminderRule.is_active).order_by(ReminderRule.offset_days)).all())
+def has_own_schedule(db: Session, customer: Customer) -> bool:
+    """A customer with any schedule steps of their own (even all switched off) uses only those."""
+    return customer.id is not None and db.scalar(
+        select(ReminderRule.id).where(ReminderRule.customer_id == customer.id).limit(1)) is not None
+
+
+def active_rules(db: Session, customer: Customer | None = None) -> list[ReminderRule]:
+    """The switched-on schedule steps: the customer's own if they have any, else the ones in Settings."""
+    own = customer is not None and has_own_schedule(db, customer)
+    owner = ReminderRule.customer_id == customer.id if own else ReminderRule.customer_id.is_(None)
+    return list(db.scalars(select(ReminderRule).where(ReminderRule.is_active, owner).order_by(ReminderRule.offset_days)).all())
+
+
+def _rules_by_customer(db: Session) -> tuple[list[ReminderRule], dict[int, list[ReminderRule]]]:
+    """All switched-on steps at once: (the steps in Settings, {customer id: their own steps})."""
+    everyone: list[ReminderRule] = []
+    own: dict[int, list[ReminderRule]] = {cid: [] for cid in db.scalars(
+        select(ReminderRule.customer_id).where(ReminderRule.customer_id.is_not(None)).distinct())}
+    for r in db.scalars(select(ReminderRule).where(ReminderRule.is_active).order_by(ReminderRule.offset_days)):
+        (everyone if r.customer_id is None else own[r.customer_id]).append(r)
+    return everyone, own
+
+
+def send_hour(db: Session, customer: Customer) -> int:
+    """The hour this customer's automatic reminders go out from: their own, or the one in Settings."""
+    return customer.send_hour if customer.send_hour is not None else settings.get_int(db, "reminder_run_hour")
 
 
 def tone_template(rules: list[ReminderRule], invoices: list[Invoice], today: date) -> tuple[ReminderRule | None, str]:
@@ -196,8 +223,8 @@ class PlannedReminder:
 
 def plan_reminders(db: Session, today: date) -> list[PlannedReminder]:
     """Who has schedule steps due today. Read-only: used by the run itself and the Today page."""
-    rules = active_rules(db)
-    if not rules:
+    everyone, own = _rules_by_customer(db)
+    if not everyone and not any(own.values()):
         return []
     by_customer = unpaid_by_customer(db)
     bill_ids = [i.id for invs in by_customer.values() for i in invs]
@@ -206,6 +233,7 @@ def plan_reminders(db: Session, today: date) -> list[PlannedReminder]:
     plan = []
     for cid in sorted(by_customer):
         invoices = by_customer[cid]
+        rules = own.get(cid, everyone)
         steps = [
             (inv, r) for inv in invoices for r in rules
             if 0 <= inv.days_overdue(today) - r.offset_days < GRACE_DAYS and (inv.id, r.id) not in done
@@ -222,15 +250,26 @@ def plan_reminders(db: Session, today: date) -> list[PlannedReminder]:
     return plan
 
 
-def enqueue_due_reminders(db: Session, now: datetime, summary: RunSummary | None = None) -> list[Message]:
-    """Put today's due schedule steps in the outbox (one message per customer) and mark the steps done."""
+def enqueue_due_reminders(db: Session, now: datetime, summary: RunSummary | None = None,
+                          hour_floor: int | None = None) -> list[Message]:
+    """Put today's due schedule steps in the outbox (one message per customer) and mark the steps done.
+    A customer with their own hour waits until then; everyone else waits until `hour_floor` (the hour in
+    Settings, which the tick passes; "Run now" passes none)."""
     today = now.date()
     created = []
     for p in plan_reminders(db, today):
         if p.existing:
+            # Already made by today's run (a bill that came in since waits for tomorrow), or the owner changed
+            # this planned reminder beforehand: then it has no steps yet, and these are covered by it
+            if not db.scalar(select(ReminderStep.id).where(ReminderStep.message_id == p.existing.id).limit(1)):
+                for inv, rule in p.steps:
+                    db.add(ReminderStep(invoice_id=inv.id, rule_id=rule.id, message_id=p.existing.id))
             if summary:
                 summary.already_done += 1
             continue
+        hour = p.customer.send_hour if p.customer.send_hour is not None else hour_floor
+        if hour is not None and now.hour < hour:
+            continue  # their hour hasn't come yet; a later tick today queues it
         if p.skip_reason:  # not queued: if fixed within the grace days (e.g. number added), it still goes out
             if summary:
                 summary.skipped += 1
@@ -269,20 +308,20 @@ def send_one(db: Session, provider: WhatsAppProvider, msg: Message, now: datetim
 
         return promotions.send(db, provider, msg, now)
     invoices = unpaid_by_customer(db, [customer.id]).get(customer.id, [])
-    content = message_content(customer, invoices, today)
+    content = message_content(customer, invoices, today, msg.amount_override, msg.date_override)
     if content is None:
         msg.status, msg.error = CANCELLED, "Nothing owed any more"
         db.commit()
         return "cancelled"
     if not msg.template_name or msg.kind != KIND_REMINDER:
-        rule, template = tone_template(active_rules(db), content.invoices, today)
+        rule, template = tone_template(active_rules(db, customer), content.invoices, today)
         msg.template_name = template
         msg.rule = msg.rule or rule
     msg.invoice_nos = ",".join(i.invoice_no for i in content.invoices)
     msg.amount_due = content.total
     msg.message_preview = render(msg.template_name, content.params)
 
-    result = deliver(provider, customer, msg.template_name, content.params)
+    result = deliver(provider, customer, msg.template_name, content.params, first=msg.channel_choice)
     return _record_result(db, msg, result, now)
 
 
@@ -335,7 +374,7 @@ def _send_bill(db: Session, provider: WhatsAppProvider, msg: Message, now: datet
     msg.invoice_nos = inv.invoice_no
     msg.amount_due = max(inv.balance, Decimal(0))
     msg.message_preview = render(BILL_TEMPLATE, params) + f"\n[Attached: {pdf.filename}" + (" from Busy]" if pdf.from_busy else ", bill summary]")
-    result = deliver(provider, msg.customer, BILL_TEMPLATE, params,
+    result = deliver(provider, msg.customer, BILL_TEMPLATE, params, first=msg.channel_choice,
                      media=MediaFile(data=pdf.data, mime=bills.PDF_MIME, filename=pdf.filename))
     return _record_result(db, msg, result, now)
 
@@ -432,6 +471,7 @@ def run_reminders(
     today: date | None = None,
     now: datetime | None = None,
     enforce_window: bool = True,
+    hour_floor: int | None = None,
 ) -> RunSummary:
     """Queue today's due schedule steps and send everything that is due."""
     now = now or (datetime.combine(today, time(12, 0)) if today else clock.now())
@@ -445,9 +485,9 @@ def run_reminders(
         summary.outside_window = True
         summary.details.append(f"Not sending: {now:%H:%M} is outside the {start}:00-{end}:00 window")
         return summary
-    if not active_rules(db):
+    if not db.scalar(select(ReminderRule.id).where(ReminderRule.is_active).limit(1)):
         summary.details.append("No active reminder steps")
-    enqueue_due_reminders(db, now, summary)
+    enqueue_due_reminders(db, now, summary, hour_floor)
     return send_due(db, provider, now, summary)
 
 
@@ -504,6 +544,110 @@ def cancel_message(db: Session, msg: Message) -> None:
     if msg.status != QUEUED:
         raise ScheduleError("That reminder has already been handled")
     msg.status, msg.error = CANCELLED, "Cancelled by you"
+    db.commit()
+
+
+# ---------- what's coming, and the owner's changes to one message ----------
+
+REMINDER_KINDS = (KIND_REMINDER, KIND_ONE_OFF, KIND_MANUAL)  # payment reminders: amount and date can be changed
+
+
+@dataclass
+class NextReminder:
+    """The next automatic reminder the schedule will send a customer."""
+
+    day: date
+    at: datetime
+    rule: ReminderRule
+    content: Content
+    preview: str
+    existing: Message | None = None  # already in the outbox (the owner changed it beforehand)
+
+
+def next_reminder(db: Session, customer: Customer, now: datetime) -> NextReminder | None:
+    """Worked out from the customer's schedule steps and unpaid bills; None when nothing is planned."""
+    today = now.date()
+    if customer.reminders_paused or not customer.whatsapp_opt_in or not (customer.phone or customer.telegram_chat_id):
+        return None
+    invoices = unpaid_by_customer(db, [customer.id]).get(customer.id, [])
+    rules = active_rules(db, customer)
+    if not invoices or not rules:
+        return None
+    done = set(db.execute(select(ReminderStep.invoice_id, ReminderStep.rule_id)
+                          .where(ReminderStep.invoice_id.in_([i.id for i in invoices]))).all())
+    days = set()
+    for inv in invoices:
+        for r in rules:
+            if (inv.id, r.id) in done:
+                continue
+            d = inv.due_date + timedelta(days=r.offset_days)
+            if d < today:
+                if (today - d).days >= GRACE_DAYS:
+                    continue
+                d = today
+            days.add(d)
+    hour = send_hour(db, customer)
+    for day in sorted(days):
+        existing = db.scalar(select(Message).where(Message.idempotency_key == auto_key(customer.id, day)))
+        if existing is not None and existing.status != QUEUED:
+            continue  # that day's reminder was already sent or cancelled
+        rule, template = tone_template(rules, invoices, day)
+        content = message_content(customer, invoices, day, existing.amount_override if existing else None,
+                                  existing.date_override if existing else None)
+        if content is None or rule is None:
+            return None
+        at = existing.scheduled_for if existing else datetime.combine(day, time(hour))
+        return NextReminder(day=day, at=at, rule=rule, content=content,
+                            preview=render(existing.template_name if existing else template, content.params), existing=existing)
+    return None
+
+
+def plan_editable(db: Session, customer: Customer, now: datetime) -> Message:
+    """Put the next automatic reminder in the outbox now, so the owner can change it before it goes out.
+    It keeps that day's key, so on the day the schedule counts it instead of making another one."""
+    nr = next_reminder(db, customer, now)
+    if nr is None:
+        raise ScheduleError("No automatic reminder is planned for this customer")
+    if nr.existing is not None:
+        return nr.existing
+    msg = Message(customer=customer, kind=KIND_REMINDER, rule=nr.rule, template_name=nr.rule.template_name,
+                  run_date=nr.day, scheduled_for=nr.at, status=QUEUED, idempotency_key=auto_key(customer.id, nr.day))
+    db.add(msg)
+    db.commit()
+    return msg
+
+
+def preview(db: Session, msg: Message, now: datetime) -> str:
+    """The text a waiting message would have if it went out now (sent messages keep what was sent)."""
+    if msg.status != QUEUED:
+        return msg.message_preview
+    if msg.kind == KIND_BILL and msg.invoice is not None:
+        return render(BILL_TEMPLATE, bill_params(msg.invoice))
+    if msg.kind not in REMINDER_KINDS:
+        return msg.message_preview or ""
+    day = max(now.date(), msg.scheduled_for.date() if msg.scheduled_for else now.date())
+    invoices = unpaid_by_customer(db, [msg.customer_id]).get(msg.customer_id, [])
+    content = message_content(msg.customer, invoices, day, msg.amount_override, msg.date_override)
+    if content is None:
+        return "Nothing is owed now, so this won't be sent."
+    template = msg.template_name if msg.kind == KIND_REMINDER and msg.template_name else \
+        tone_template(active_rules(db, msg.customer), content.invoices, day)[1]
+    return render(template, content.params)
+
+
+def edit_message(db: Session, msg: Message, when: datetime, channel: str | None, amount: Decimal | None,
+                 quote_date: date | None, now: datetime) -> None:
+    """The owner's changes to one waiting message. The wording stays the approved template's."""
+    if msg.status != QUEUED:
+        raise ScheduleError("That message has already been handled")
+    if when < now - timedelta(minutes=1):
+        raise ScheduleError("Choose a time from now on")
+    if amount is not None and amount <= 0:
+        raise ScheduleError("Enter an amount above zero, or leave it empty")
+    msg.scheduled_for, msg.run_date = when, when.date()
+    msg.channel_choice = None if channel in (None, "", "auto") else channel
+    if msg.kind in REMINDER_KINDS:
+        msg.amount_override, msg.date_override = amount, quote_date
     db.commit()
 
 

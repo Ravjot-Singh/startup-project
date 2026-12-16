@@ -28,7 +28,7 @@ DEFAULT_RULES = [
 
 def seed_rules(db: Session) -> None:
     for name, offset, template, salesman, owner in DEFAULT_RULES:
-        if db.scalar(select(ReminderRule).where(ReminderRule.offset_days == offset)) is None:
+        if db.scalar(select(ReminderRule).where(ReminderRule.offset_days == offset, ReminderRule.customer_id.is_(None))) is None:
             db.add(
                 ReminderRule(
                     name=name,

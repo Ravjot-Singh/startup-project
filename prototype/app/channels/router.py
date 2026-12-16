@@ -26,8 +26,8 @@ class ChannelRouter:
         self.db = db
         self.dry_sent: list[tuple[int, str]] = []  # (customer id, template) held back by "test group only"
 
-    def order_for(self, customer: Customer) -> list[str]:
-        first = customer.channel or "auto"
+    def order_for(self, customer: Customer, first: str | None = None) -> list[str]:
+        first = first if first and first != "auto" else (customer.channel or "auto")
         if first == "auto" and self.db is not None:
             first = settings.get(self.db, "default_channel")
         order = list(ORDER) if first not in ORDER else [first] + [c for c in ORDER if c != first]
@@ -39,13 +39,13 @@ class ChannelRouter:
         return customer.phone not in settings.test_group_phones(self.db)
 
     def send_to_customer(self, customer: Customer, template_name: str, params: list[str], text: str,
-                         media: MediaFile | None = None) -> SendResult:
+                         media: MediaFile | None = None, first: str | None = None) -> SendResult:
         if self._held_back(customer):  # like test mode: recorded, not sent
             self.dry_sent.append((customer.id, template_name))
             return SendResult(ok=True, message_id=f"dryrun-{uuid.uuid4().hex[:12]}", status="dryrun", channel="dryrun")
         why_not: list[str] = []
         failures = 0
-        for name in self.order_for(customer):
+        for name in self.order_for(customer, first):
             channel = self.channels[name]
             reason = channel.unavailable_reason(self.db, customer)
             if reason:

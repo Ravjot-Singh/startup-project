@@ -474,7 +474,7 @@ def reply_handled(mid: int, request: Request, next: str = Form(""), db: Session 
 
 @router.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
-    rules = db.scalars(select(ReminderRule).order_by(ReminderRule.offset_days)).all()
+    rules = db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None)).order_by(ReminderRule.offset_days)).all()
     last_import = db.scalar(select(ImportBatch).order_by(ImportBatch.id.desc()).limit(1))
     return render(request, "settings.html", {
         "status": sending_status(db), "rules": rules, "last_import": last_import, "user": user,
@@ -716,16 +716,22 @@ def _save_rule(db: Session, rule: ReminderRule, days: int, when: str, template: 
         return str(e)
     if template not in ui.TONES:
         return "Choose a tone"
-    clash = db.scalar(select(ReminderRule).where(ReminderRule.offset_days == offset, ReminderRule.id != (rule.id or 0)))
+    clash = db.scalar(select(ReminderRule).where(ReminderRule.offset_days == offset, ReminderRule.customer_id == rule.customer_id
+                                                if rule.customer_id else ReminderRule.customer_id.is_(None), ReminderRule.id != (rule.id or 0)))
     if clash:
         return f"There is already a step for {ui.days_text(offset).lower()}"
     rule.offset_days, rule.template_name, rule.name = offset, template, ui.days_text(offset)
     return None
 
 
+def _rules_home(rule: ReminderRule) -> str:
+    """Where a step is listed: the schedule in Settings, or the customer's own schedule."""
+    return f"/customers/{rule.customer_id}/sending#days" if rule.customer_id else "/rules"
+
+
 @router.get("/rules", response_class=HTMLResponse)
 def rules(request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
-    rows = db.scalars(select(ReminderRule).order_by(ReminderRule.offset_days)).all()
+    rows = db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None)).order_by(ReminderRule.offset_days)).all()
     return render(request, "rules.html", {"rules": rows, "tones": ui.TONES, "grace": engine.GRACE_DAYS})
 
 
@@ -749,10 +755,10 @@ def edit_rule(rid: int, request: Request, days: int = Form(0), when: str = Form(
     if error := _save_rule(db, rule, days, when, template):
         db.rollback()
         flash(request, error, "error")
-        return redirect("/rules")
+        return redirect(_rules_home(rule))
     db.commit()
     flash(request, f"Saved: {rule.name}.")
-    return redirect("/rules")
+    return redirect(_rules_home(rule))
 
 
 @router.post("/rules/{rid}/toggle")
@@ -760,19 +766,19 @@ def toggle_rule(rid: int, db: Session = Depends(get_db), user: str = Depends(req
     r = db.get(ReminderRule, rid) or _404()
     r.is_active = not r.is_active
     db.commit()
-    return redirect("/rules")
+    return redirect(_rules_home(r))
 
 
 @router.post("/rules/{rid}/delete")
 def delete_rule(rid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
     r = db.get(ReminderRule, rid) or _404()
-    name = r.name
+    name, home = r.name, _rules_home(r)
     db.execute(ReminderStep.__table__.delete().where(ReminderStep.rule_id == rid))
     db.execute(Message.__table__.update().where(Message.rule_id == rid).values(rule_id=None))
     db.delete(r)
     db.commit()
     flash(request, f"Removed: {name}.")
-    return redirect("/rules")
+    return redirect(home)
 
 
 # ---------- import ----------

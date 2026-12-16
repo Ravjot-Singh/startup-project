@@ -14,10 +14,11 @@ import logging
 from contextlib import contextmanager
 from datetime import datetime
 
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app import clock, config, settings
+from app.models import Customer
 from app.reminders.engine import run_reminders, send_pending
 from app.whatsapp.provider import WhatsAppProvider
 
@@ -64,12 +65,15 @@ def _run_tick(db: Session, provider: WhatsAppProvider, now: datetime) -> dict:
         return result
 
     run_hour = settings.get_int(db, "reminder_run_hour")
-    if now.hour < run_hour:
+    # customers can have an hour of their own: the day's run starts at the earliest one
+    own = db.scalar(select(func.min(Customer.send_hour)))
+    earliest = run_hour if own is None else min(run_hour, own)
+    if now.hour < earliest:
         # the daily schedule hasn't started yet, but one-off reminders and retries whose time has come still go
         s = send_pending(db, provider, now)
-        result["reminders"] = f"waiting until {run_hour:02d}:00"
+        result["reminders"] = f"waiting until {earliest:02d}:00"
     else:
-        s = run_reminders(db, provider, today=now.date(), now=now)
+        s = run_reminders(db, provider, today=now.date(), now=now, hour_floor=run_hour)
         result["reminders"] = "outside send window" if s.outside_window else "ran"
     result.update(sent=s.sent, failed=s.failed, skipped=s.skipped, cancelled=s.cancelled, already_done=s.already_done)
     if s.sent or s.failed:

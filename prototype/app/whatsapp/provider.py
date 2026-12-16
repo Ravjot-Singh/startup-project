@@ -150,13 +150,14 @@ class TestGroupProvider:
 
 
 def deliver(provider: WhatsAppProvider, customer, template_name: str, params: list[str],
-            media: MediaFile | None = None) -> SendResult:
-    """Send one message to a customer on whichever channel the provider picks for them."""
+            media: MediaFile | None = None, first: str | None = None) -> SendResult:
+    """Send one message to a customer on whichever channel the provider picks for them
+    (`first`: the channel the owner chose for this one message, tried before the others)."""
     send_to_customer = getattr(provider, "send_to_customer", None)
     if send_to_customer is not None:
         from app.whatsapp.templates import render
 
-        return send_to_customer(customer, template_name, params, render(template_name, params), media)
+        return send_to_customer(customer, template_name, params, render(template_name, params), media, first=first)
     if media is None:  # keeps older senders that take no file working
         result = provider.send_template(customer.phone, template_name, params)
     else:
