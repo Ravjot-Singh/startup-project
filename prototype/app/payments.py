@@ -22,6 +22,7 @@ from app.models import (
     MANUAL,
     OPENING,
     OWING_STATUSES,
+    UNPAID_STATUSES,
     Customer,
     CustomerEvent,
     ImportBatch,
@@ -89,6 +90,22 @@ def record_fully_paid(db: Session, before: dict[int, Decimal], customer_ids: Ite
     for cid in cleared:
         db.add(CustomerEvent(customer_id=cid, kind=FULLY_PAID, amount=(amounts or {}).get(cid)))
     return cleared
+
+
+def oldest_first(db: Session, customer: Customer, amount: Decimal) -> dict[int, Decimal]:
+    """Split money across the customer's unpaid bills, the one due first first (disputed bills are left out).
+    Anything more than all of them is left unsplit, which makes it credit."""
+    bills = db.scalars(select(Invoice).where(Invoice.customer_id == customer.id, Invoice.status.in_(UNPAID_STATUSES))
+                       .order_by(Invoice.due_date, Invoice.id)).all()
+    out, left = {}, amount
+    for inv in bills:
+        if left <= 0:
+            break
+        take = min(inv.balance, left)
+        if take > 0:
+            out[inv.id] = take
+            left -= take
+    return out
 
 
 # ---------- changing payments ----------

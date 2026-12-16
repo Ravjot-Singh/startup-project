@@ -55,6 +55,14 @@ TEMPLATES["payment_thanks"] = (
 )
 THANKS_TEMPLATE = "payment_thanks"
 
+# A payment was recorded and the owner chose to tell the customer (Utility, no header).
+#   {{1}} customer, {{2}} business, {{3}} amount received, {{4}} date received,
+#   {{5}} what is left: "Balance still due: Rs. X. Pay via UPI: <link>" or "Nothing more is due."
+TEMPLATES["payment_receipt"] = (
+    "Hi {{1}}, {{2}} has received your payment of Rs. {{3}} on {{4}}. Thank you! {{5}}"
+)
+RECEIPT_TEMPLATE = "payment_receipt"
+
 # Invitation to order again (MARKETING, header: Document = the catalogue PDF). {{1}} customer, {{2}} business
 TEMPLATES["reorder_invite"] = (
     "Hi {{1}}, thank you for your continued business with {{2}}. Our latest catalogue is attached. "

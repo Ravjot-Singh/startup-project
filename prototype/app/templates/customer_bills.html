@@ -40,6 +40,34 @@
         {% if inv.status != 'paid' %}<div class="money">₹{{ inv.balance | inr }} left</div>{% endif %}
         <span class="badge {{ inv.status }}">{{ inv.status | status_label }}</span>
       </div>
+      {% if unpaid_bill and inv.balance > 0 %}
+      <details class="full-row quick-pay" data-key="pay{{ inv.id }}">
+        <summary class="small">{{ ui.icon('wallet') }} Record money for this bill</summary>
+        <form method="post" action="/invoices/{{ inv.id }}/paid" class="stack">{{ csrf_input(request) }}
+          <div class="form-grid">
+            <div class="field">
+              <label for="mode-{{ inv.id }}">Paid by</label>
+              <select id="mode-{{ inv.id }}" name="mode">{% for v, label in modes %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select>
+            </div>
+            <div class="field">
+              <label for="on-{{ inv.id }}">Received on</label>
+              <input id="on-{{ inv.id }}" name="received_on" type="date" max="{{ today.isoformat() }}" value="{{ today.isoformat() }}">
+            </div>
+            <div class="field">
+              <label for="amt-{{ inv.id }}">Part paid: amount (₹)</label>
+              <input id="amt-{{ inv.id }}" name="amount" inputmode="decimal" autocomplete="off" placeholder="less than ₹{{ inv.balance | inr }}">
+            </div>
+          </div>
+          {% if reach.can_message %}
+          <label class="check"><input type="checkbox" name="send_receipt" value="true"> Send a receipt to {{ c.display_name }}</label>
+          {% endif %}
+          <div class="actions">
+            <button name="how" value="full">{{ ui.icon('check') }} Paid in full · ₹{{ inv.balance | inr }}</button>
+            <button name="how" value="part" class="secondary">Save part payment</button>
+          </div>
+        </form>
+      </details>
+      {% endif %}
       {% if inv.status != 'paid' %}
       <details class="full-row">
         <summary class="small">{{ 'Clear dispute' if inv.status == 'disputed' else 'Dispute this bill' }}</summary>

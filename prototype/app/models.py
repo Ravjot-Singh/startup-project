@@ -221,6 +221,7 @@ KIND_BILL = "bill"          # a bill PDF (new bill, or the owner pressed "Send b
 KIND_THANKS = "thanks"      # thank-you once a customer has paid everything
 KIND_REORDER = "reorder"    # invitation to order again, with the catalogue (marketing)
 KIND_PROMO = "promo"        # part of a promotion (campaign) to many customers or leads (marketing)
+KIND_RECEIPT = "receipt"    # "we received your payment": sent when the owner ticks it while recording a payment
 
 # Message statuses
 QUEUED = "queued"        # waiting to go out (scheduled_for may be later), or waiting to retry

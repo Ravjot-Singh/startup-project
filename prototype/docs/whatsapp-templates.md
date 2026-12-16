@@ -42,6 +42,13 @@ Hi {{1}}, we have received your payment of Rs. {{2}}. Your account with {{3}} is
 
 Sample values: {{1}} Sharma General Store · {{2}} 6,700 · {{3}} ABC Frozen Foods
 
+### `payment_receipt` (Utility, no header)
+Hi {{1}}, {{2}} has received your payment of Rs. {{3}} on {{4}}. Thank you! {{5}}
+
+Sample values: {{1}} Sharma General Store · {{2}} ABC Frozen Foods · {{3}} 2,000 · {{4}} 16-Dec-2026 ·
+{{5}} Balance still due: Rs. 3,200. Pay via UPI: https://rzp.io/i/abc123. Sent only when you tick *Send a receipt*
+while recording a payment.
+
 ### `reorder_invite` (Marketing, header: **Document**, the catalogue PDF)
 Hi {{1}}, thank you for your continued business with {{2}}. Our latest catalogue is attached. Reply to this message to place your next order.
 

@@ -17,6 +17,8 @@ from sqlalchemy.orm import Session
 from app import business, config, settings, ui
 from app.models import (
     CANCELLED,
+    FAILED,
+    KIND_RECEIPT,
     KIND_REORDER,
     KIND_THANKS,
     OPENING,
@@ -69,7 +71,10 @@ def process_fully_paid(db: Session, now: datetime) -> tuple[int, int]:
         if (now.date() - ev.created_at.date()).days > STALE_EVENT_DAYS:
             continue
         customer = ev.customer
-        if settings.get_bool(db, "send_thank_you"):
+        receipt_sent = db.scalar(select(Message.id).where(
+            Message.customer_id == customer.id, Message.kind == KIND_RECEIPT, Message.created_at >= ev.created_at,
+            Message.status.not_in((QUEUED, FAILED, SKIPPED, CANCELLED))).limit(1))
+        if settings.get_bool(db, "send_thank_you") and not receipt_sent:
             db.add(Message(customer=customer, kind=KIND_THANKS, run_date=now.date(), scheduled_for=now, status=QUEUED,
                            amount_due=ev.amount or Decimal(0), idempotency_key=f"thanks:{ev.id}"))
             thanks += 1

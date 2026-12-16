@@ -53,6 +53,9 @@
       </div>
     </div>
     {% if owing %}{{ bill_split('pay') }}{% endif %}
+    {% if reach.can_message %}
+    <label class="check"><input type="checkbox" name="send_receipt" value="true" {{ 'checked' if values.get('send_receipt') }}> Send a receipt to {{ c.display_name }}</label>
+    {% endif %}
     <div><button>Save payment</button></div>
   </form>
 </section>

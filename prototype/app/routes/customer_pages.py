@@ -13,6 +13,7 @@
 """
 
 from datetime import date, datetime, time, timedelta
+from urllib.parse import quote_plus
 from decimal import Decimal
 
 import segno
@@ -357,6 +358,43 @@ async def bill_new(cid: int, request: Request, invoice_no: str = Form(""), invoi
     else:
         flash(request, f"Bill {inv.invoice_no} added. Reminders now include it.")
     return redirect(f"/customers/{cid}/bills")
+
+
+@router.post("/invoices/{iid:int}/paid")
+def bill_paid(iid: int, request: Request, how: str = Form("full"), amount: str = Form(""), mode: str = Form("cash"),
+              received_on: str = Form(""), send_receipt: bool = Form(False),
+              db: Session = Depends(get_db), user: str = Depends(require_login)):
+    """Quick 'Paid in full' / 'Part paid' on one bill: an ordinary payment against just that bill."""
+    inv = db.get(Invoice, iid) or _404()
+    c, back = inv.customer, f"/customers/{inv.customer_id}/bills"
+    try:
+        if inv.status not in UNPAID_STATUSES or inv.balance <= 0:
+            raise payments.PaymentError(f"Bill {inv.invoice_no} has nothing left to pay")
+        money = inv.balance if how == "full" else payments.parse_money(amount)
+        if money is None or money <= 0:
+            raise payments.PaymentError("Enter the amount received")
+        if money > inv.balance:
+            raise payments.PaymentError(f"Bill {inv.invoice_no} only has ₹{ui.inr(inv.balance)} left. "
+                                        "For more, use Record payment on the Payments page.")
+        on = _date(received_on) or clock.today()
+        if on > clock.today():
+            raise payments.PaymentError("The date can't be in the future")
+        receipt = payments.record_payment(db, c, money, on, mode, f"Bill {inv.invoice_no}", {inv.id: money})
+    except payments.PaymentError as e:
+        db.rollback()
+        return redirect(back + "?error=" + quote_plus(str(e)))
+    text = f"₹{ui.inr(receipt.amount)} received for bill {inv.invoice_no}."
+    if send_receipt:
+        text += " " + _receipt_note(db, receipt)
+    flash(request, text)
+    return redirect(back)
+
+
+def _receipt_note(db: Session, receipt: Receipt) -> str:
+    msg = engine.send_receipt_now(db, get_provider(db), receipt)
+    if msg.is_sent or msg.status == "sending":
+        return "Receipt sent to the customer."
+    return f"The receipt wasn't sent ({msg.error or 'try again later'})."
 
 
 @router.post("/invoices/{iid:int}/remove")

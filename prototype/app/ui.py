@@ -104,6 +104,8 @@ def message_label(msg) -> str:
         return f"Promotion: {msg.campaign.name}" if msg.campaign is not None else "Promotion"
     if msg.kind == "thanks":
         return "Thank-you"
+    if msg.kind == "receipt":
+        return "Payment receipt"
     if msg.kind == "reorder":
         return "Reorder invite"
     if msg.kind == "bill":

@@ -270,6 +270,10 @@ async def record_payment(cid: int, request: Request, db: Session = Depends(get_d
     text = f"₹{ui.inr(receipt.amount)} received."
     if receipt.unallocated > 0:
         text += f" ₹{ui.inr(receipt.unallocated)} kept as credit." if split > 0 else " Kept as credit; put it against bills when you're ready."
+    if form.get("send_receipt"):
+        from app.routes.customer_pages import _receipt_note
+
+        text += " " + _receipt_note(db, receipt)
     flash(request, text)
     return redirect(f"/customers/{cid}/payments")
 

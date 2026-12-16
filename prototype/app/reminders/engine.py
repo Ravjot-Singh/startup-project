@@ -28,6 +28,7 @@ from app.models import (
     KIND_MANUAL,
     KIND_ONE_OFF,
     KIND_PROMO,
+    KIND_RECEIPT,
     KIND_REMINDER,
     KIND_REORDER,
     KIND_THANKS,
@@ -45,7 +46,7 @@ from app.models import (
     ReminderStep,
 )
 from app.whatsapp.provider import MediaFile, WhatsAppProvider, deliver
-from app.whatsapp.templates import BILL_TEMPLATE, render
+from app.whatsapp.templates import BILL_TEMPLATE, RECEIPT_TEMPLATE, render
 
 GRACE_DAYS = 3  # a missed step still goes out up to this many days late
 MAX_ATTEMPTS = 3
@@ -166,7 +167,7 @@ def skip_reason(db: Session, customer: Customer, today: date, kind: str = KIND_R
         return "not opted in to WhatsApp"
     if not customer.phone and not customer.telegram_chat_id:
         return "no phone number"
-    if customer.reminders_paused and kind not in (KIND_MANUAL, KIND_BILL, KIND_THANKS):
+    if customer.reminders_paused and kind not in (KIND_MANUAL, KIND_BILL, KIND_THANKS, KIND_RECEIPT):
         return "reminders paused"
     if kind in (KIND_REORDER, KIND_PROMO) and not customer.marketing_opt_in:
         return "hasn't agreed to offers and catalogues"
@@ -294,6 +295,8 @@ def send_one(db: Session, provider: WhatsAppProvider, msg: Message, now: datetim
         return "skipped"
     if msg.kind == KIND_BILL:
         return _send_bill(db, provider, msg, now)
+    if msg.kind == KIND_RECEIPT:
+        return _send_receipt(db, provider, msg, now)
     if msg.kind in (KIND_THANKS, KIND_REORDER):
         from app.reminders import followups
 
@@ -373,6 +376,35 @@ def _send_bill(db: Session, provider: WhatsAppProvider, msg: Message, now: datet
     result = deliver(provider, msg.customer, BILL_TEMPLATE, params, first=msg.channel_choice,
                      media=MediaFile(data=pdf.data, mime=bills.PDF_MIME, filename=pdf.filename))
     return _record_result(db, msg, result, now)
+
+
+def receipt_params(db: Session, customer: Customer, amount: Decimal, received_on: date) -> list[str]:
+    """{{1}}..{{5}} of the payment receipt: who, business, amount, date, and what is left to pay."""
+    biz = business.details(db)
+    left = sum((i.balance for i in unpaid_by_customer(db, [customer.id]).get(customer.id, [])), Decimal(0))
+    rest = (f"Balance still due: Rs. {fmt_amount(left)}. Pay via UPI: "
+            f"{upi_link(left, f'Dues {customer.code or customer.id}', biz)}") if left > 0 else "Nothing more is due."
+    return [customer.display_name, biz.name, fmt_amount(amount), received_on.strftime("%d-%b-%Y"), rest]
+
+
+def _send_receipt(db: Session, provider: WhatsAppProvider, msg: Message, now: datetime) -> str:
+    params = receipt_params(db, msg.customer, msg.amount_override or Decimal(0), msg.date_override or now.date())
+    msg.template_name = RECEIPT_TEMPLATE
+    msg.amount_due = msg.amount_override
+    msg.message_preview = render(RECEIPT_TEMPLATE, params)
+    result = deliver(provider, msg.customer, RECEIPT_TEMPLATE, params, first=msg.channel_choice)
+    return _record_result(db, msg, result, now)
+
+
+def send_receipt_now(db: Session, provider: WhatsAppProvider, receipt: Receipt, now: datetime | None = None) -> Message:
+    """The owner ticked "Send a receipt" while recording a payment: it goes out straight away."""
+    now = now or clock.now()
+    msg = Message(customer_id=receipt.customer_id, kind=KIND_RECEIPT, run_date=now.date(), scheduled_for=now,
+                  status=QUEUED, amount_override=receipt.amount, date_override=receipt.received_on)
+    db.add(msg)
+    db.flush()
+    send_one(db, provider, msg, now)
+    return msg
 
 
 def queue_new_bills(db: Session, invoices: list[Invoice], now: datetime | None = None) -> list[Message]:
