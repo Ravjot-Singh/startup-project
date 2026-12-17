@@ -15,12 +15,14 @@ WhatsApp and the step-by-step switch to real sending are in [go-live.md](go-live
 1. Sign up at neon.tech and create a project. Pick the region closest to India (Singapore).
 2. Press **Connect** and copy the connection string, e.g.
    `postgresql://user:password@ep-xxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`.
-3. Optional: put it in `prototype/.env` as `DATABASE_URL=...` and check it from your computer:
+3. Optional: check it from your computer without saving it in `.env` (the check only reads):
    ```bash
-   python -m app.check
+   DATABASE_URL="postgresql://..." python -m app.check
    ```
-   The check only reads. It should say `Connected` and `The database is empty`; the tables are created
-   when the app first starts.
+   (PowerShell: `$env:DATABASE_URL="postgresql://..."; python -m app.check`, then close that window.)
+   It should say `Connected` and `The database is empty`; the tables are created when the app first
+   starts. Don't leave the live string in `prototype/.env`: a server on your computer would then work on
+   the live data, so it refuses to start that way.
 
    With the live string in `.env`, the app on your computer works on the live data. Its automatic
    sending is off by default in that case (`LOCAL_SCHEDULER`), so it never sends alongside the server. The

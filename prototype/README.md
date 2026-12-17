@@ -16,9 +16,12 @@ python run_local.py
 
 The first run makes `.venv`, installs the packages, makes `.env` from `.env.example`, fills a local
 database (`demo.db`) with sample customers and bills, and opens http://127.0.0.1:8000. Log in with
-`ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env` (`admin` / `change-me` until you change them).
+`ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env`. While `.env` still has the example password
+(`change-me`), a random password is used instead: it is shown when the app starts and kept in
+`.local-secrets.json` (not in git).
 
 - It always uses `demo.db`, **never the `DATABASE_URL` in `.env`**, so it can't touch the live data.
+- WhatsApp Business (Meta) stays in test mode on a local run, whatever `.env` says; `--meta` sends for real.
 - The scheduler checks every minute while it runs. `python run_local.py --fresh` starts over with new
   sample data; `--port 8001` uses another port. Stop it with Ctrl+C.
 - The WhatsApp demo number starts with it when Node.js is installed: link the phone once in Settings →
@@ -27,7 +30,10 @@ database (`demo.db`) with sample customers and bills, and opens http://127.0.0.1
   test mode: messages are only shown.
 
 For development with auto-reload, the usual `uvicorn app.main:app --reload` (inside `.venv`) also works;
-it uses `DATABASE_URL` from `.env` (empty = `reminders.db`).
+it uses `DATABASE_URL` from `.env` (empty = `reminders.db`). Keep the live Neon string **out of** `.env`
+on your computer: a local server refuses to start with a shared database unless `ALLOW_SHARED_DB=1` is
+set. A Telegram bot that the online app uses (it has a webhook) is left alone by a local run: use a
+separate test bot locally, or set `TELEGRAM_TAKE_BOT=1`.
 
 Run the tests with `pytest` (in-memory SQLite). To run them against Postgres, set `TEST_DATABASE_URL`
 to an empty throw-away database. CI (`.github/workflows/ci.yml`) runs both on every push.

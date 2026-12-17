@@ -1,5 +1,7 @@
 import hashlib
+import json
 import os
+import secrets
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -25,10 +27,6 @@ def normalize_db_url(url: str) -> str:
     return url
 
 
-# "development" (default) or "production". Production refuses to start with default secrets.
-APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
-IS_PRODUCTION = APP_ENV == "production"
-
 # Postgres (Neon) connection string. Empty or unset = a local SQLite file, prototype/reminders.db.
 LOCAL_SQLITE_URL = f"sqlite:///{(PROJECT_DIR / 'reminders.db').as_posix()}"
 
@@ -43,6 +41,25 @@ def default_local_scheduler(is_production: bool, uses_sqlite: bool) -> bool:
 
 DATABASE_URL = resolve_database_url(os.getenv("DATABASE_URL"))
 USES_SQLITE = DATABASE_URL.startswith("sqlite")
+
+DEV_NAMES = {"development", "dev", "local", "test"}
+
+
+def is_production(app_env: str, on_render: bool, uses_sqlite: bool) -> bool:
+    """Production unless it clearly isn't: on Render it always is; a typo in APP_ENV ("prod", "produciton")
+    counts as production, and so does a Postgres database with APP_ENV unset. Production refuses to start with
+    default secrets and keeps cookies https-only."""
+    if on_render:
+        return True
+    if not app_env:
+        return not uses_sqlite
+    return app_env not in DEV_NAMES
+
+
+# "development" or "production" (see is_production)
+APP_ENV = os.getenv("APP_ENV", "").strip().lower()
+IS_PRODUCTION = is_production(APP_ENV, bool(os.getenv("RENDER")), USES_SQLITE)
+APP_ENV = APP_ENV or ("production" if IS_PRODUCTION else "development")
 
 # All dates/times in the app are in this zone, whatever the server clock is set to.
 TIMEZONE = os.getenv("TIMEZONE", "Asia/Kolkata")
@@ -95,6 +112,8 @@ TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 # "polling" (your computer: the app asks Telegram for new messages) or "webhook" (online: Telegram calls
 # /webhooks/telegram; register it once with  python -m app.telegram_setup).
 TELEGRAM_MODE = os.getenv("TELEGRAM_MODE", "webhook" if IS_PRODUCTION else "polling").strip().lower()
+# Polling on a computer leaves a bot alone when it has a webhook (the online app's). 1 = take it over anyway.
+TELEGRAM_TAKE_BOT = _bool("TELEGRAM_TAKE_BOT", False)
 
 # Secret the external cron (cron-job.org) sends in the X-Tick-Token header to POST /jobs/tick.
 # Empty = the endpoint is switched off.
@@ -110,6 +129,45 @@ LOCAL_TICK_SECONDS = max(15, _int("LOCAL_TICK_SECONDS", 600))
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "change-me")
 SESSION_SECRET = os.getenv("SESSION_SECRET", "dev-secret-change-me")
+
+_WEAK = {"", "change-me", "dev-secret-change-me", "change-me-to-a-long-random-string", "admin", "password"}
+
+# On your computer, the known default password and session secret (from .env.example) are never used: anyone
+# who has read .env.example would know them. Random ones are made once and kept in this file instead
+# (not in git). run_local.py shows the password.
+LOCAL_SECRETS_FILE = PROJECT_DIR / ".local-secrets.json"
+
+
+def local_secrets(path: Path = LOCAL_SECRETS_FILE) -> dict:
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        saved = {}
+    if not (isinstance(saved, dict) and saved.get("session_secret") and saved.get("admin_password")):
+        saved = {"session_secret": secrets.token_urlsafe(48),
+                 "admin_password": "-".join(secrets.token_hex(3) for _ in range(4))}
+        try:
+            path.write_text(json.dumps(saved, indent=2), encoding="utf-8")
+        except OSError:
+            pass  # read-only folder: new ones each start (logins then last until a restart)
+    return saved
+
+
+GENERATED_PASSWORD = False
+if not IS_PRODUCTION and (SESSION_SECRET in _WEAK or ADMIN_PASSWORD in _WEAK):
+    _local = local_secrets()
+    if SESSION_SECRET in _WEAK:
+        SESSION_SECRET = _local["session_secret"]
+    if ADMIN_PASSWORD in _WEAK:
+        ADMIN_PASSWORD, GENERATED_PASSWORD = _local["admin_password"], True
+
+# A local copy must not run against a shared (online) database by mistake: it would migrate it, send from it
+# and take the Telegram bot. Set ALLOW_SHARED_DB=1 to do it on purpose.
+ALLOW_SHARED_DB = _bool("ALLOW_SHARED_DB", False)
+# Development only: accept WhatsApp (Meta) webhooks without a signature, e.g. to try them with curl.
+ALLOW_UNSIGNED_WEBHOOKS = _bool("ALLOW_UNSIGNED_WEBHOOKS", False)
+# Development only: extra host names the app answers to (comma separated), besides 127.0.0.1 and localhost.
+EXTRA_HOSTS = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "").split(",") if h.strip()]
 
 
 def _derived_secret(purpose: str) -> str:
@@ -131,7 +189,24 @@ def enabled_channels() -> list[str]:
     """Channels that really send, in fallback order. Empty = test mode (nothing is sent)."""
     return [name for name, on in (("meta", meta_enabled()), ("waweb", WAWEB_ENABLED), ("telegram", bool(TELEGRAM_BOT_TOKEN))) if on]
 
-_WEAK = {"", "change-me", "dev-secret-change-me", "change-me-to-a-long-random-string", "admin", "password"}
+def development_problems() -> list[str]:
+    """Reasons a local (non-production) server must not start."""
+    if not USES_SQLITE and not ALLOW_SHARED_DB:
+        return ["DATABASE_URL points at a shared database (probably the live one), but this isn't production. "
+                "Use python run_local.py (its own demo.db), empty DATABASE_URL in .env, or set ALLOW_SHARED_DB=1 "
+                "if you really mean it"]
+    return []
+
+
+def allowed_hosts() -> list[str]:
+    """Development: the host names the app answers to (stops other web pages reaching it via DNS rebinding)."""
+    from urllib.parse import urlparse
+
+    hosts = ["127.0.0.1", "localhost", "[::1]", "testserver", *EXTRA_HOSTS]
+    app_host = urlparse(APP_URL).hostname
+    if app_host:
+        hosts.append(app_host)
+    return hosts
 
 
 def production_problems() -> list[str]:

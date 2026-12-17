@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import business, config
 from app.web_guard import BodyLimit, SecurityHeaders
@@ -40,6 +41,11 @@ def _register_telegram_webhook() -> None:
 async def lifespan(app: FastAPI):
     if config.IS_PRODUCTION and (problems := config.production_problems()):
         raise RuntimeError("Refusing to start in production:\n  - " + "\n  - ".join(problems))
+    if not config.IS_PRODUCTION and (problems := config.development_problems()):
+        raise RuntimeError("Refusing to start:\n  - " + "\n  - ".join(problems))
+    if config.GENERATED_PASSWORD:
+        log.warning("Login: %s, with the password in %s (the default password is never used)",
+                    config.ADMIN_USERNAME, config.LOCAL_SECRETS_FILE.name)
     migrate()
     with SessionLocal() as db:
         seed_rules(db)
@@ -90,6 +96,9 @@ app.add_middleware(
     https_only=config.IS_PRODUCTION,
 )
 app.add_middleware(BodyLimit)        # before any form is read
+if not config.IS_PRODUCTION:
+    # On a computer: answer only to its own names, so a web page elsewhere can't reach the app (DNS rebinding)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts())
 app.add_middleware(SecurityHeaders)  # outermost: on every response
 app.mount("/static", StaticFiles(directory=Path(__file__).resolve().parent / "static"), name="static")
 app.include_router(jobs.router)

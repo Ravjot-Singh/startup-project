@@ -174,7 +174,8 @@ def test_poller_fetches_and_handles_updates(bot, db):
 
 # ---------- webhook and pages ----------
 
-def test_webhook_needs_telegrams_secret(bot, client, db):
+def test_webhook_needs_telegrams_secret(bot, client, db, monkeypatch):
+    monkeypatch.setattr(config, "TELEGRAM_MODE", "webhook")
     bot.post(f"{BASE}/sendMessage").mock(return_value=ok({"message_id": 1}))
     c = make_customer(db)
     start = update("999", f"/start {tg.ensure_link_code(db, c)}")
@@ -188,6 +189,12 @@ def test_webhook_needs_telegrams_secret(bot, client, db):
 def test_webhook_is_off_without_a_bot(client, monkeypatch):
     monkeypatch.setattr(config, "TELEGRAM_BOT_TOKEN", "")
     assert client.post("/webhooks/telegram", json={}).status_code == 404
+
+
+def test_webhook_is_off_while_polling(bot, client, monkeypatch):
+    monkeypatch.setattr(config, "TELEGRAM_MODE", "polling")
+    r = client.post("/webhooks/telegram", json={}, headers={"X-Telegram-Bot-Api-Secret-Token": config.TELEGRAM_WEBHOOK_SECRET})
+    assert r.status_code == 404
 
 
 def test_customer_page_shows_the_invite_and_saves_the_channel(bot, logged_in, db):

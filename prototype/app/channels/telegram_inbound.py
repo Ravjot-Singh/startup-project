@@ -101,11 +101,26 @@ class TelegramPoller:
                 log.exception("Telegram update %s failed", upd.get("update_id"))
         return len(updates)
 
-    def _run(self) -> None:
+    def _bot_is_free(self) -> bool:
+        """A bot with a webhook belongs to the online app: polling here would take its messages (customers' STOP
+        replies would land on this computer). Only take it when TELEGRAM_TAKE_BOT=1."""
         try:
-            self.channel.call("deleteWebhook", {"drop_pending_updates": False})  # polling and a webhook can't both be on
+            url = (self.channel.call("getWebhookInfo") or {}).get("url")
         except TelegramError as e:
-            log.warning("Telegram deleteWebhook failed: %s", e)
+            log.warning("Telegram getWebhookInfo failed: %s", e)
+            url = None
+        if url and not config.TELEGRAM_TAKE_BOT:
+            log.error("Telegram: this bot sends its messages to %s (the online app), so this computer doesn't fetch "
+                      "them. Use a separate test bot here, or set TELEGRAM_TAKE_BOT=1 to take it over.",
+                      url.split("/webhooks")[0])
+            return False
+        if url:
+            self.channel.call("deleteWebhook", {"drop_pending_updates": False})
+        return True
+
+    def _run(self) -> None:
+        if not self._bot_is_free():
+            return
         backoff = 2
         while not self.stop_event.is_set():
             try:

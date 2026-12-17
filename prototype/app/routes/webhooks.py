@@ -140,8 +140,8 @@ async def waweb_receive(request: Request, db: Session = Depends(get_db)):
 @router.post("/telegram")
 async def telegram_receive(request: Request, db: Session = Depends(get_db)):
     """Telegram bot updates (TELEGRAM_MODE=webhook). Registered with  python -m app.telegram_setup."""
-    if not config.TELEGRAM_BOT_TOKEN:
-        raise HTTPException(status_code=404)
+    if not config.TELEGRAM_BOT_TOKEN or config.TELEGRAM_MODE != "webhook":
+        raise HTTPException(status_code=404)  # polling mode: the app fetches messages itself
     sent = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
     if not hmac.compare_digest(sent, config.TELEGRAM_WEBHOOK_SECRET):
         raise HTTPException(status_code=401, detail="bad secret")
@@ -165,11 +165,17 @@ async def receive(request: Request, db: Session = Depends(get_db)):
     elif config.IS_PRODUCTION:
         # Without the secret anyone could post fake delivery receipts or replies.
         raise HTTPException(status_code=503, detail="webhook signature verification not configured")
+    elif not config.ALLOW_UNSIGNED_WEBHOOKS:
+        raise HTTPException(status_code=503, detail="set META_APP_SECRET (or ALLOW_UNSIGNED_WEBHOOKS=1 to try it locally)")
     else:
-        log.warning("META_APP_SECRET not set: accepting unsigned webhook (development only)")
+        log.warning("META_APP_SECRET not set: accepting unsigned webhook (ALLOW_UNSIGNED_WEBHOOKS, development only)")
+    if "json" not in request.headers.get("content-type", ""):
+        raise HTTPException(status_code=415, detail="JSON only")
     try:
         payload = json.loads(body)
     except ValueError:
         raise HTTPException(status_code=400, detail="invalid JSON") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="invalid JSON")
     handle_payload(db, payload)
     return {"ok": True}

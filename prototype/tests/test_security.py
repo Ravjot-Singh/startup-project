@@ -51,10 +51,13 @@ def test_webhook_without_secret_refused_in_production(client, monkeypatch):
     assert client.post("/webhooks/whatsapp", content=BODY, headers=JSON).status_code == 503
 
 
-def test_webhook_without_secret_allowed_in_development(client, monkeypatch):
+def test_unsigned_webhook_only_when_allowed_in_development(client, monkeypatch):
     monkeypatch.setattr(config, "META_APP_SECRET", "")
     monkeypatch.setattr(config, "IS_PRODUCTION", False)
+    assert client.post("/webhooks/whatsapp", content=BODY, headers=JSON).status_code == 503
+    monkeypatch.setattr(config, "ALLOW_UNSIGNED_WEBHOOKS", True)
     assert client.post("/webhooks/whatsapp", content=BODY, headers=JSON).status_code == 200
+    assert client.post("/webhooks/whatsapp", content=BODY, headers={"content-type": "text/plain"}).status_code == 415
 
 
 def test_webhook_rejects_invalid_json(client, monkeypatch):

@@ -4,10 +4,13 @@
     python run_local.py --fresh      start over: new sample data (deletes demo.db after asking)
     python run_local.py --port 8001  use another port
     python run_local.py --no-whatsapp  don't start the WhatsApp demo number this time
+    python run_local.py --meta       also send by WhatsApp Business (Meta) with the keys in .env: REAL,
+                                     paid messages to real numbers. Off otherwise (test mode for Meta).
 
 It always uses its own database file, demo.db in this folder, and never the DATABASE_URL in .env, so it
-can't touch the live data. Everything else comes from .env (made from .env.example on the first run):
-the login, business name and TELEGRAM_BOT_TOKEN.
+can't touch the live data. WhatsApp Business (Meta) stays in test mode unless you add --meta. Everything else
+comes from .env (made from .env.example on the first run): the login, business name and TELEGRAM_BOT_TOKEN.
+If .env still has the example password, a random one is used instead and shown when it starts.
 
 The WhatsApp demo number (the unofficial sender in waweb/) starts by itself when Node.js is installed,
 whatever WAWEB_ENABLED says in .env. Link the phone once in Settings -> Channels and devices (scan the
@@ -69,7 +72,7 @@ def ensure_env_file() -> None:
     env_file = HERE / ".env"
     if not env_file.exists():
         shutil.copyfile(HERE / ".env.example", env_file)
-        say("Made .env from .env.example. Log in with admin / change-me, or change them in .env.")
+        say("Made .env from .env.example. Set your own ADMIN_PASSWORD there, or use the one shown below.")
 
 
 def ensure_whatsapp_sender() -> bool:
@@ -88,9 +91,9 @@ def ensure_whatsapp_sender() -> bool:
     return True
 
 
-def local_env(url: str, whatsapp: bool = True) -> dict[str, str]:
+def local_env(url: str, whatsapp: bool = True, meta: bool = False) -> dict[str, str]:
     """Settings for a local run. They win over .env (python-dotenv never overrides what is already set)."""
-    return {
+    env = {
         "APP_ENV": "development",
         "DATABASE_URL": f"sqlite:///{DB_FILE.as_posix()}",  # never the live database
         "LOCAL_SCHEDULER": "true",
@@ -99,6 +102,9 @@ def local_env(url: str, whatsapp: bool = True) -> dict[str, str]:
         "TELEGRAM_MODE": "polling",  # no public address needed
         "WAWEB_ENABLED": "true" if whatsapp else "false",  # the WhatsApp demo number, unless --no-whatsapp
     }
+    if not meta:  # never real, paid WhatsApp Business messages from a test run, whatever .env says
+        env["WHATSAPP_PROVIDER"] = "dryrun"
+    return env
 
 
 def main() -> None:
@@ -107,6 +113,8 @@ def main() -> None:
     parser.add_argument("--fresh", action="store_true", help="delete demo.db and start with new sample data")
     parser.add_argument("--no-browser", action="store_true", help="don't open the browser")
     parser.add_argument("--no-whatsapp", action="store_true", help="don't start the WhatsApp demo number this time")
+    parser.add_argument("--meta", action="store_true",
+                        help="send by WhatsApp Business (Meta) with the keys in .env: real messages to real numbers")
     args = parser.parse_args()
 
     ensure_venv()
@@ -119,7 +127,7 @@ def main() -> None:
 
     # Set before the app reads its settings: these win over .env (python-dotenv never overrides them).
     url = f"http://127.0.0.1:{args.port}"
-    os.environ |= local_env(url, whatsapp=not args.no_whatsapp)
+    os.environ |= local_env(url, whatsapp=not args.no_whatsapp, meta=args.meta)
     if not args.no_whatsapp and not ensure_whatsapp_sender():
         os.environ["WAWEB_ENABLED"] = "false"
     from dotenv import load_dotenv
@@ -140,7 +148,11 @@ def main() -> None:
     on = [name for name, enabled in (("Telegram", bool(config.TELEGRAM_BOT_TOKEN)),
                                      ("WhatsApp demo number", config.WAWEB_ENABLED),
                                      ("WhatsApp Business (Meta)", config.meta_enabled())) if enabled]
-    say(f"Open {url}  (log in as '{config.ADMIN_USERNAME}', password from .env)")
+    if config.GENERATED_PASSWORD:
+        say(f"Open {url}  and log in as '{config.ADMIN_USERNAME}' with password  {config.ADMIN_PASSWORD}")
+        say(f"  (made for this computer and kept in {config.LOCAL_SECRETS_FILE.name}; set ADMIN_PASSWORD in .env to choose your own)")
+    else:
+        say(f"Open {url}  (log in as '{config.ADMIN_USERNAME}', password from .env)")
     say(f"Database: {DB_FILE.name}   Sending by: {', '.join(on) if on else 'nothing (test mode: messages are only shown)'}")
     if config.WAWEB_ENABLED:
         say("WhatsApp demo number: link the phone in Settings -> Channels and devices (scan the QR). "

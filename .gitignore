@@ -9,3 +9,5 @@ node_modules/
 prototype/waweb/auth/
 prototype/waweb/state/
 prototype/waweb/*.log
+# Random local password and session secret (app/config.py), made on the first local run
+prototype/.local-secrets.json

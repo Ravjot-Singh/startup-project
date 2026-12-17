@@ -15,10 +15,11 @@
 // It calls back APP_URL/webhooks/waweb with {type: status|inbound|connection, ...}.
 
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseEnv } from 'node:util'
 import pino from 'pino'
 
 import { SendQueue, typingMs } from './lib/queue.js'
@@ -27,12 +28,28 @@ import { WhatsApp } from './lib/wa.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ENV_FILE = join(HERE, '..', '.env') // the same settings file as the app
-if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE)
+// Only the settings this program uses are taken from .env (never the bot token, database URL or payment keys).
+// Started by the app, it gets them from the app instead and doesn't read .env at all.
+const WANTED = ['SESSION_SECRET', 'WAWEB_SECRET', 'APP_URL', 'WAWEB_URL', 'WAWEB_HARD_DAILY_CAP', 'WAWEB_LOG_LEVEL', 'TIMEZONE']
+if (process.env.WAWEB_SKIP_ENV_FILE !== '1' && existsSync(ENV_FILE)) {
+  const fromFile = parseEnv(readFileSync(ENV_FILE, 'utf-8'))
+  for (const name of WANTED) if (process.env[name] === undefined && fromFile[name] !== undefined) process.env[name] = fromFile[name]
+}
 
 const env = (name, fallback = '') => (process.env[name] ?? fallback).trim()
-const sessionSecret = env('SESSION_SECRET', 'dev-secret-change-me')
+// Same rule as the app (app/config.py): the known default secret is never used; the app keeps a random one
+// in .local-secrets.json
+const WEAK = new Set(['', 'change-me', 'dev-secret-change-me', 'change-me-to-a-long-random-string', 'admin', 'password'])
+let sessionSecret = env('SESSION_SECRET')
+if (WEAK.has(sessionSecret)) {
+  try { sessionSecret = JSON.parse(readFileSync(join(HERE, '..', '.local-secrets.json'), 'utf-8')).session_secret || '' } catch { sessionSecret = '' }
+}
 // Same rule as the app (app/config.py): empty = derived from SESSION_SECRET, which both read from .env
 const SECRET = env('WAWEB_SECRET') || createHash('sha256').update(`waweb:${sessionSecret}`).digest('hex').slice(0, 40)
+if (!env('WAWEB_SECRET') && !sessionSecret) {
+  console.error('No secret to share with the app: start the app first (it makes one), or set WAWEB_SECRET in .env')
+  process.exit(1)
+}
 const APP_URL = env('APP_URL', 'http://127.0.0.1:8000').replace(/\/$/, '')
 const ownUrl = new URL(env('WAWEB_URL', 'http://127.0.0.1:8100'))
 const PORT = Number(ownUrl.port || 8100)
@@ -46,10 +63,12 @@ const logger = pino({ level: env('WAWEB_LOG_LEVEL', 'info'), base: undefined })
 // ---------- callbacks to the app (retried, so a restart of the app loses nothing) ----------
 
 const outbox = []
+const OUTBOX_MAX = 500 // the app is down for long: keep the newest reports, not an ever-growing list
 let flushing = false
 
 function notify(payload) {
   outbox.push({ payload, tries: 0 })
+  if (outbox.length > OUTBOX_MAX) logger.warn({ dropped: outbox.splice(1, outbox.length - OUTBOX_MAX).length }, 'callback queue full')
   flush()
 }
 
@@ -128,8 +147,12 @@ async function readJson(req) {
   }
 }
 
+// Only this computer's own names: stops a web page elsewhere reaching the sender through DNS rebinding
+const OWN_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`])
+
 const server = createServer(async (req, res) => {
   try {
+    if (!OWN_HOSTS.has(String(req.headers.host || '').toLowerCase())) return reply(res, 421, { error: 'wrong host' })
     const path = new URL(req.url, 'http://x').pathname
     if (req.method === 'GET' && path === '/health') return reply(res, 200, { ok: true })
     if (!authorized(req)) return reply(res, 401, { error: 'bad secret' })

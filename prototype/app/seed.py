@@ -62,10 +62,11 @@ def seed_demo(db: Session, today: date | None = None) -> None:
     today = today or clock.today()
     if db.scalar(select(Customer).limit(1)):
         return
+    # Numbers that can't belong to anyone (Indian mobiles start with 6-9), so a test run never messages a stranger
     people = [
-        ("C001", "Sharma General Store", "919800000001", "Model Town", "Ravi"),
-        ("C002", "Hotel Punjab Grill", "919800000002", "Civil Lines", "Ravi"),
-        ("C003", "Gupta Kirana", "919800000003", "Sarabha Nagar", "Aman"),
+        ("C001", "Sharma General Store", "910000000001", "Model Town", "Ravi"),
+        ("C002", "Hotel Punjab Grill", "910000000002", "Civil Lines", "Ravi"),
+        ("C003", "Gupta Kirana", "910000000003", "Sarabha Nagar", "Aman"),
         ("C004", "Fresh Mart", None, "Model Town", "Aman"),
     ]
     customers = []
