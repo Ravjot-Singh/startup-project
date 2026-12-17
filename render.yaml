@@ -42,7 +42,7 @@ services:
       - key: BUSINESS_UPI_ID
         sync: false
       - key: APP_URL
-        sync: false # this service's own https address, e.g. https://duesdost.onrender.com
+        sync: false # optional: empty = the address Render gives the service (RENDER_EXTERNAL_URL)
       # Added later in the Environment tab, once WhatsApp Business is connected (docs/go-live.md):
       # META_WA_TOKEN, META_WA_PHONE_NUMBER_ID, META_APP_SECRET, META_WA_VERIFY_TOKEN, META_WA_TEMPLATE_LANG
 

@@ -101,8 +101,13 @@ WAWEB_AUTOSTART = _bool("WAWEB_AUTOSTART", True)
 # sender). Online it must be "app": the free host wipes its disk on every restart, and the phone would have to
 # scan the QR code again each time.
 WAWEB_STORE = os.getenv("WAWEB_STORE", "app" if IS_PRODUCTION else "file").strip().lower()
-# This app's public address (Telegram, Razorpay and the demo sender's links point here)
-APP_URL = os.getenv("APP_URL", "http://127.0.0.1:8000").rstrip("/")
+def app_url(env=os.environ) -> str:
+    """This app's public address (pay links, Telegram and Razorpay point here): APP_URL, else the address Render
+    gives every service (RENDER_EXTERNAL_URL), else this computer."""
+    return (env.get("APP_URL", "").strip() or env.get("RENDER_EXTERNAL_URL", "").strip() or "http://127.0.0.1:8000").rstrip("/")
+
+
+APP_URL = app_url()
 # Where the demo sender reaches this app (receipts, replies, its login): online the app's own port on this machine,
 # so nothing goes out to the internet and back
 WAWEB_CALLBACK_URL = (os.getenv("WAWEB_CALLBACK_URL", "").strip()

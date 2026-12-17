@@ -113,6 +113,12 @@ def test_whatsapp_demo_number_online_keeps_its_login_in_the_database(monkeypatch
     assert len(problems) == 1 and "WAWEB_STORE" in problems[0]
 
 
+def test_app_url_falls_back_to_the_address_render_gives():
+    assert config.app_url({"APP_URL": "https://dues.example.com/", "RENDER_EXTERNAL_URL": "https://x.onrender.com"}) == "https://dues.example.com"
+    assert config.app_url({"APP_URL": " ", "RENDER_EXTERNAL_URL": "https://duesdost.onrender.com"}) == "https://duesdost.onrender.com"
+    assert config.app_url({}) == "http://127.0.0.1:8000"
+
+
 def test_normalize_db_url():
     assert config.normalize_db_url("postgres://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert config.normalize_db_url("postgresql://u:p@h/db?sslmode=require") == "postgresql+psycopg://u:p@h/db?sslmode=require"
