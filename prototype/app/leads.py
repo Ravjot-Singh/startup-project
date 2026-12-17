@@ -1,7 +1,8 @@
 """Leads: people who aren't customers yet, added so promotions can reach them.
 
 A lead is a Customer row with is_lead=True (so phone numbers, consent, STOP replies and the outbox all
-work the same). Every lead needs recorded consent to marketing messages: how they agreed, and when.
+work the same). Anyone can be added with just a name and a number; where they came from is noted (typed in by
+you, a list, or a Consent column in the file). Someone who replies STOP is never switched back on.
 When a Busy upload has a bill for them, they become a normal customer.
 """
 
@@ -38,11 +39,13 @@ def merge_tags(existing: str | None, new: str | None) -> str | None:
     return normalize_tags(",".join(filter(None, [existing, new])))
 
 
+ADDED_BY_YOU = "Added by you"
+FROM_LIST = "From your list"
 NOTE_SAID_NO = "said no to offers before (STOP), so offers stay off"
 NOTE_CUSTOMER = "already a customer: offers left as they are (switch them on from the customer's page, with how they agreed)"
 
 
-def add_or_update(db: Session, name: str, phone: str, consent_source: str, area: str = "",
+def add_or_update(db: Session, name: str, phone: str, consent_source: str = "", area: str = "",
                   tags: str = "") -> tuple[Customer, bool, str | None]:
     """Add a lead (or update the customer/lead with that number). Returns (person, created, note).
 
@@ -52,8 +55,6 @@ def add_or_update(db: Session, name: str, phone: str, consent_source: str, area:
     normalized = normalize_phone(phone)
     if not normalized:
         raise LeadError(f"“{phone}” doesn't look like a mobile number")
-    if not (consent_source or "").strip():
-        raise LeadError("Say how they agreed to receive offers (e.g. filled our form at the trade fair)")
     person = db.scalar(select(Customer).where(Customer.phone == normalized))
     created = person is None
     if created:
@@ -68,7 +69,7 @@ def add_or_update(db: Session, name: str, phone: str, consent_source: str, area:
     if created:
         person.marketing_opt_in = True
         person.marketing_consent_at = clock.now()
-        person.marketing_consent_source = consent_source.strip()[:200]
+        person.marketing_consent_source = ((consent_source or "").strip() or ADDED_BY_YOU)[:200]
     elif not person.marketing_opt_in:
         said_no = person.marketing_consent_at is not None or not person.whatsapp_opt_in
         note = NOTE_SAID_NO if said_no or person.is_lead else NOTE_CUSTOMER
@@ -84,14 +85,12 @@ class LeadImportResult:
     left_off: list[str] = field(default_factory=list)  # people already in the app whose offers stayed off
 
 
-def import_leads(db: Session, filename: str, content: bytes, consent_source: str) -> LeadImportResult:
+def import_leads(db: Session, filename: str, content: bytes, consent_source: str = "") -> LeadImportResult:
     """CSV/Excel with Name and Mobile columns (Area, Tags and a per-row Consent column are optional)."""
     _, rows, cmap, header_line = read_table(filename, content, ("customer_name", "phone"))
     headers = {str(h).strip().lower(): h for r in rows if r for h in r}
     tags_col = next((headers[c] for c in TAGS_COLUMNS if c in headers), None)
     consent_col = next((headers[c] for c in CONSENT_COLUMNS if c in headers), None)
-    if not consent_col and not (consent_source or "").strip():
-        raise ImportError_("Say how these people agreed to receive offers (or add a Consent column to the file)")
     get = _getter(cmap)
     result = LeadImportResult()
     for line_no, row in enumerate(rows, start=header_line + 1):
@@ -101,7 +100,7 @@ def import_leads(db: Session, filename: str, content: bytes, consent_source: str
             consent = _cell_text(row.get(consent_col)) if consent_col else ""
             with db.begin_nested():
                 person, created, note = add_or_update(
-                    db, clean_name(get(row, "customer_name")), _cell_text(get(row, "phone")), consent or consent_source,
+                    db, clean_name(get(row, "customer_name")), _cell_text(get(row, "phone")), consent or (consent_source or "").strip() or FROM_LIST,
                     area=_cell_text(get(row, "area")), tags=_cell_text(row.get(tags_col)) if tags_col else "",
                 )
             result.added += created

@@ -6,7 +6,7 @@
 <div class="page-head">
   <div>
     <h1>Leads</h1>
-    <p class="muted">People who aren't customers yet but agreed to hear about your products. When a Busy upload has a bill for one, they move to Customers.</p>
+    <p class="muted">Anyone you want to send your catalogue or offers to who isn't a customer yet. If a Busy upload has a bill for one, they move to Customers.</p>
   </div>
 </div>
 {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
@@ -25,22 +25,18 @@
   <form method="post" action="/leads" class="form-grid">{{ csrf_input(request) }}
     <div class="field"><label for="name">Name or shop</label><input id="name" name="name" maxlength="200" required></div>
     <div class="field"><label for="phone">WhatsApp number</label><input id="phone" name="phone" inputmode="tel" required placeholder="98765 43210"></div>
-    <div class="field"><label for="area">Area</label><input id="area" name="area" maxlength="100"></div>
-    <div class="field"><label for="tags">Tags <span class="help">(comma separated)</span></label><input id="tags" name="tags" maxlength="300" placeholder="e.g. hotel, trade fair"></div>
-    <div class="field"><label for="consent_source">How they agreed to offers</label><input id="consent_source" name="consent_source" maxlength="200" required placeholder="e.g. filled our form at the trade fair"></div>
+    <div class="field"><label for="area">Area <span class="help">(optional)</span></label><input id="area" name="area" maxlength="100"></div>
+    <div class="field"><label for="tags">Tags <span class="help">(optional, e.g. hotel, cafe)</span></label><input id="tags" name="tags" maxlength="300"></div>
     <div class="field"><button>Add lead</button></div>
   </form>
 </section>
 
 <section class="card section" aria-labelledby="imp">
   <h2 id="imp">{{ ui.icon('upload') }}Import a list</h2>
-  <p class="muted small">A CSV or Excel file with <strong>Name</strong> and <strong>Mobile</strong> columns; <strong>Area</strong>,
-    <strong>Tags</strong> and <strong>Consent</strong> columns are used if present. Only import people who agreed to receive
-    offers from you: WhatsApp can block numbers that message people who didn't.</p>
+  <p class="muted small">A CSV or Excel file with <strong>Name</strong> and <strong>Mobile</strong> columns. <strong>Area</strong> and
+    <strong>Tags</strong> columns are used if present.</p>
   <form method="post" action="/leads/import" enctype="multipart/form-data" class="form-grid dropzone">{{ csrf_input(request) }}
     <div class="field"><label for="leads-file">File</label><input id="leads-file" type="file" name="file" accept=".csv,.xls,.xlsx" required></div>
-    <div class="field"><label for="import-consent">How they agreed <span class="help">(for rows without a Consent column)</span></label>
-      <input id="import-consent" name="consent_source" maxlength="200" placeholder="e.g. signed up at our counter"></div>
     <div class="field"><button class="secondary">Import</button></div>
   </form>
 </section>
@@ -57,7 +53,7 @@
   </form>
   {% if leads %}
   <table class="cards">
-    <thead><tr><th scope="col">Lead</th><th scope="col">Number</th><th scope="col">Area</th><th scope="col">Tags</th><th scope="col">Agreed</th></tr></thead>
+    <thead><tr><th scope="col">Lead</th><th scope="col">Number</th><th scope="col">Area</th><th scope="col">Tags</th><th scope="col">Offers</th></tr></thead>
     <tbody>
     {% for c in leads %}
     <tr>
@@ -65,7 +61,7 @@
       <td data-label="Number">{{ ('+' ~ c.phone) if c.phone else '—' }}</td>
       <td data-label="Area">{{ c.area or '—' }}</td>
       <td data-label="Tags">{{ c.tag_list | join(', ') or '—' }}</td>
-      <td data-label="Agreed">{% if not c.whatsapp_opt_in %}<span class="badge failed">Said STOP</span>{% elif c.marketing_opt_in %}{{ c.marketing_consent_source }}{% else %}<span class="badge skipped">No</span>{% endif %}</td>
+      <td data-label="Offers">{% if not c.whatsapp_opt_in %}<span class="badge failed">Said STOP</span>{% elif c.marketing_opt_in %}<span class="badge ok">On</span>{% else %}<span class="badge skipped">Off</span>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>

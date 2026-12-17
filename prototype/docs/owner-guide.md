@@ -171,8 +171,9 @@ The **Promotions** tab has four tabs of its own at the top: **Promotions · Prod
 - **Catalogues**: **Build from my products** makes a catalogue PDF from your products, or **upload a
   catalogue PDF** you already have (up to 5 MB). The one marked *Current* goes with reorder invitations;
   *Make current* changes it.
-- **Leads**: people who aren't customers yet. Add them one by one or import a list. Always note how they
-  agreed to hear from you. A lead becomes a customer automatically when a Busy upload has a bill for them.
+- **Leads**: anyone you want to send your catalogue or offers to who isn't a customer yet. Add a name and a
+  WhatsApp number (area and tags are optional), or import a CSV/Excel list with Name and Mobile columns.
+  A lead becomes a customer automatically when a Busy upload has a bill for them.
   Importing a list never switches offers back on for someone who said stop or who is already a customer;
   the result says how many were left as they were.
 - **New promotion**:
@@ -186,7 +187,8 @@ The **Promotions** tab has four tabs of its own at the top: **Promotions · Prod
 Messages go out in small batches every few minutes so your number stays in good standing. The promotion's
 page shows how many were delivered, read, failed or replied.
 
-Only send offers to people who agreed to them. WhatsApp blocks numbers that customers report as spam.
+Anyone can be a lead, but WhatsApp blocks numbers that many people report as spam, so send to people
+likely to want your offers. Anyone who replies STOP is never sent offers again.
 
 ## The Messages tab
 

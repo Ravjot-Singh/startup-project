@@ -597,10 +597,11 @@ def test_promotion_form_errors_keep_values(logged_in):
 def test_leads_pages(logged_in, db):
     from app.models import Customer
 
+    assert "How they agreed" not in logged_in.get("/leads").text  # just a name and a number
     r = logged_in.post("/leads", data={"csrf_token": logged_in.csrf, "name": "Hotel Blue", "phone": "9811100011",
-                                       "tags": "hotel", "consent_source": "trade fair"}, follow_redirects=True)
-    assert "Added Hotel Blue." in r.text and "trade fair" in r.text
-    r = logged_in.post("/leads/import", data={"csrf_token": logged_in.csrf, "consent_source": "signed up"},
+                                       "tags": "hotel"}, follow_redirects=True)
+    assert "Added Hotel Blue." in r.text and "hotel" in r.text
+    r = logged_in.post("/leads/import", data={"csrf_token": logged_in.csrf},
                        files={"file": ("l.csv", b"Name,Mobile\nCafe One,9811100001\nBad,1\n", "text/csv")})
     assert "Added 1, updated 0." in r.text and "Row 3" in r.text
     assert db.query(Customer).filter_by(is_lead=True).count() == 2

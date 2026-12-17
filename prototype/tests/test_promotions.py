@@ -301,10 +301,16 @@ def test_add_lead_and_merge_by_number(db):
     assert again.marketing_consent_source == "trade fair form"  # first consent record kept
 
 
-@pytest.mark.parametrize("phone,consent,message", [("123", "form", "mobile number"), ("9811100011", " ", "how they agreed")])
-def test_lead_needs_number_and_consent(db, phone, consent, message):
+@pytest.mark.parametrize("name,phone,message", [("X", "123", "mobile number"), (" ", "9811100011", "name")])
+def test_lead_needs_name_and_number(db, name, phone, message):
     with pytest.raises(leads.LeadError, match=message):
-        leads.add_or_update(db, "X", phone, consent)
+        leads.add_or_update(db, name, phone)
+
+
+def test_lead_with_just_name_and_number_gets_offers(db):
+    lead, created, note = leads.add_or_update(db, "Cafe Blue", "9811100012")
+    assert created and note is None and lead.is_lead and lead.marketing_opt_in
+    assert lead.marketing_consent_source == leads.ADDED_BY_YOU and lead.marketing_consent_at is not None
 
 
 def test_existing_customer_found_by_number_is_not_duplicated_and_offers_stay_off(db):
@@ -339,11 +345,11 @@ def test_import_leads_csv(db):
     assert two.tag_list == ["cafe", "hotel"]
 
 
-def test_import_leads_without_any_consent_is_refused(db):
-    from app.importers.outstanding import ImportError_
-
-    with pytest.raises(ImportError_, match="agreed"):
-        leads.import_leads(db, "leads.csv", b"Name,Mobile\nA,9811100001\n", "")
+def test_import_leads_needs_only_name_and_mobile(db):
+    result = leads.import_leads(db, "leads.csv", b"Name,Mobile\nA,9811100001\nB,9811100002\n")
+    assert result.added == 2 and not result.errors
+    people = db.query(Customer).filter_by(is_lead=True).all()
+    assert all(p.marketing_opt_in and p.marketing_consent_source == leads.FROM_LIST for p in people)
 
 
 def test_lead_becomes_customer_when_billed(db):

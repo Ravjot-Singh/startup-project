@@ -101,7 +101,7 @@ Run this in test mode first, and again with your own number in the test group af
 - [ ] **Record a payment** on one bill. The balance on Today and on the customer's page goes down; **Remove this payment** brings it back.
 - [ ] **Remind on a date and time** for yourself, 15 minutes ahead. It goes out at the next tick after that time, only once.
 - [ ] **Send bill** to your own number. The PDF opens on the phone and the UPI link and QR code work.
-- [ ] **Promotion:** make a lead with your own number (with consent), send a catalogue promotion to that lead, and receive it.
+- [ ] **Promotion:** make a lead with your own number, send a catalogue promotion to that lead, and receive it.
 - [ ] **Replies:** answer one message from your phone. It shows under Needs you on Today.
 - [ ] **STOP:** reply STOP, check you get nothing more, then reply START.
 - [ ] **Ticks:** messages on the Messages page change from Sent to Delivered and Read (needs the webhook).
