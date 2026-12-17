@@ -26,9 +26,11 @@ server's address is much more likely to get the number banned. Telegram works bo
 3. In `prototype/.env` (the first run makes it from `.env.example`) set:
 
    ```
-   WAWEB_ENABLED=true
    TELEGRAM_BOT_TOKEN=<the token from BotFather>
    ```
+
+   The WhatsApp demo number needs nothing in `.env`: `run_local.py` starts it whenever Node.js is
+   installed. To leave it off for one run, start with `python run_local.py --no-whatsapp`.
 
 4. Start it from the `prototype` folder:
 

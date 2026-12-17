@@ -3,10 +3,15 @@
     python run_local.py              start it (the first run installs everything and adds sample data)
     python run_local.py --fresh      start over: new sample data (deletes demo.db after asking)
     python run_local.py --port 8001  use another port
+    python run_local.py --no-whatsapp  don't start the WhatsApp demo number this time
 
 It always uses its own database file, demo.db in this folder, and never the DATABASE_URL in .env, so it
 can't touch the live data. Everything else comes from .env (made from .env.example on the first run):
-the login, business name, TELEGRAM_BOT_TOKEN and WAWEB_ENABLED (the WhatsApp demo number).
+the login, business name and TELEGRAM_BOT_TOKEN.
+
+The WhatsApp demo number (the unofficial sender in waweb/) starts by itself when Node.js is installed,
+whatever WAWEB_ENABLED says in .env. Link the phone once in Settings -> Channels and devices (scan the
+QR); nothing goes out on it before that.
 
 While it runs, the scheduler checks every minute, so reminders set for a time go out within a minute.
 Stop it with Ctrl+C.
@@ -68,16 +73,32 @@ def ensure_env_file() -> None:
 
 
 def ensure_whatsapp_sender() -> bool:
-    """The WhatsApp demo sender needs Node.js and its packages. Returns False (sender off) if Node is missing."""
-    node = shutil.which("node")
-    if node is None:
-        say("WAWEB_ENABLED is on in .env but Node.js isn't installed (nodejs.org, version 20+): "
-            "the WhatsApp demo number stays off this time.")
+    """The WhatsApp demo sender needs Node.js and its packages. Returns False (sender off) if they can't be had."""
+    if shutil.which("node") is None:
+        say("Node.js isn't installed (nodejs.org, version 20+): the WhatsApp demo number stays off. "
+            "Telegram and test mode still work.")
         return False
     if not (HERE / "waweb" / "node_modules").exists():
         say("Installing the WhatsApp demo sender's packages (first run only)...")
-        subprocess.check_call("npm ci --no-audit --no-fund", cwd=HERE / "waweb", shell=True)
+        try:
+            subprocess.check_call("npm ci --no-audit --no-fund", cwd=HERE / "waweb", shell=True)
+        except (subprocess.CalledProcessError, OSError) as e:
+            say(f"Couldn't install them ({e}): the WhatsApp demo number stays off this time.")
+            return False
     return True
+
+
+def local_env(url: str, whatsapp: bool = True) -> dict[str, str]:
+    """Settings for a local run. They win over .env (python-dotenv never overrides what is already set)."""
+    return {
+        "APP_ENV": "development",
+        "DATABASE_URL": f"sqlite:///{DB_FILE.as_posix()}",  # never the live database
+        "LOCAL_SCHEDULER": "true",
+        "LOCAL_TICK_SECONDS": "60",
+        "APP_URL": url,
+        "TELEGRAM_MODE": "polling",  # no public address needed
+        "WAWEB_ENABLED": "true" if whatsapp else "false",  # the WhatsApp demo number, unless --no-whatsapp
+    }
 
 
 def main() -> None:
@@ -85,6 +106,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--fresh", action="store_true", help="delete demo.db and start with new sample data")
     parser.add_argument("--no-browser", action="store_true", help="don't open the browser")
+    parser.add_argument("--no-whatsapp", action="store_true", help="don't start the WhatsApp demo number this time")
     args = parser.parse_args()
 
     ensure_venv()
@@ -97,19 +119,12 @@ def main() -> None:
 
     # Set before the app reads its settings: these win over .env (python-dotenv never overrides them).
     url = f"http://127.0.0.1:{args.port}"
-    os.environ |= {
-        "APP_ENV": "development",
-        "DATABASE_URL": f"sqlite:///{DB_FILE.as_posix()}",  # never the live database
-        "LOCAL_SCHEDULER": "true",
-        "LOCAL_TICK_SECONDS": "60",
-        "APP_URL": url,
-        "TELEGRAM_MODE": "polling",  # no public address needed
-    }
+    os.environ |= local_env(url, whatsapp=not args.no_whatsapp)
+    if not args.no_whatsapp and not ensure_whatsapp_sender():
+        os.environ["WAWEB_ENABLED"] = "false"
     from dotenv import load_dotenv
 
     load_dotenv(HERE / ".env")
-    if os.getenv("WAWEB_ENABLED", "").strip().lower() in ("1", "true", "yes", "on") and not ensure_whatsapp_sender():
-        os.environ["WAWEB_ENABLED"] = "false"
 
     sys.path.insert(0, str(HERE))
     os.chdir(HERE)
@@ -127,6 +142,9 @@ def main() -> None:
                                      ("WhatsApp Business (Meta)", config.meta_enabled())) if enabled]
     say(f"Open {url}  (log in as '{config.ADMIN_USERNAME}', password from .env)")
     say(f"Database: {DB_FILE.name}   Sending by: {', '.join(on) if on else 'nothing (test mode: messages are only shown)'}")
+    if config.WAWEB_ENABLED:
+        say("WhatsApp demo number: link the phone in Settings -> Channels and devices (scan the QR). "
+            "Nothing goes out on it until then.")
     say("Stop with Ctrl+C.")
     if not args.no_browser:
         threading.Timer(2.5, webbrowser.open, [url]).start()

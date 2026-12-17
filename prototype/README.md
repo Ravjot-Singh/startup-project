@@ -21,8 +21,10 @@ database (`demo.db`) with sample customers and bills, and opens http://127.0.0.1
 - It always uses `demo.db`, **never the `DATABASE_URL` in `.env`**, so it can't touch the live data.
 - The scheduler checks every minute while it runs. `python run_local.py --fresh` starts over with new
   sample data; `--port 8001` uses another port. Stop it with Ctrl+C.
-- To send for real while testing, put a Telegram bot token and/or `WAWEB_ENABLED=true` in `.env`
-  ([docs/demo-channels.md](docs/demo-channels.md)). With neither, it runs in test mode: messages are only shown.
+- The WhatsApp demo number starts with it when Node.js is installed: link the phone once in Settings →
+  Channels and devices. `--no-whatsapp` leaves it off for one run. Put a Telegram bot token in `.env` to
+  send on Telegram too ([docs/demo-channels.md](docs/demo-channels.md)). With neither linked, it runs in
+  test mode: messages are only shown.
 
 For development with auto-reload, the usual `uvicorn app.main:app --reload` (inside `.venv`) also works;
 it uses `DATABASE_URL` from `.env` (empty = `reminders.db`).
