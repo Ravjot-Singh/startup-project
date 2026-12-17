@@ -23,6 +23,9 @@ CATALOGUE = "catalogue"
 PRODUCT_PHOTO = "product_photo"
 OFFER_IMAGE = "offer_image"
 PHOTO_MAX_PX = 1000
+# A card's photo is about 6 cm wide: 600 px is sharp in print and keeps the PDF small. A PIL image passed to
+# fpdf would be stored uncompressed (about 1 MB a photo), so a dozen products went over storage's 5 MB limit.
+CARD_PHOTO_PX = 600
 
 
 def _latin1(text: str) -> str:
@@ -94,9 +97,12 @@ def build_catalogue_pdf(db: Session, today: date | None = None) -> bytes:
         pdf.rect(x, y, col_w, card_h - 4)
         if p.photo_file_id and (photo := storage.load(db, p.photo_file_id)):
             img = Image.open(io.BytesIO(photo.data)).convert("RGB")
+            img.thumbnail((CARD_PHOTO_PX, CARD_PHOTO_PX))
+            jpeg = io.BytesIO()
+            img.save(jpeg, "JPEG", quality=82, optimize=True)  # handed over as JPEG bytes: fpdf keeps them as they are
             ratio = min((col_w - 4) / img.width, (photo_h - 4) / img.height)
             w, h = img.width * ratio, img.height * ratio
-            pdf.image(img, x=x + (col_w - w) / 2, y=y + 2 + (photo_h - 4 - h) / 2, w=w, h=h)
+            pdf.image(jpeg, x=x + (col_w - w) / 2, y=y + 2 + (photo_h - 4 - h) / 2, w=w, h=h)
         else:
             pdf.set_fill_color(240, 239, 235)
             pdf.rect(x + 2, y + 2, col_w - 4, photo_h - 4, style="F")

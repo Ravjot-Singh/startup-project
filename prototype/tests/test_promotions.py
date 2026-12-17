@@ -260,6 +260,19 @@ def test_catalogue_spreads_over_pages(db):
     assert len(pdf.pages) >= 2 and "Item 13" in pdf.pages[-1].extract_text()
 
 
+def test_catalogue_with_many_photos_stays_small_enough_to_save(db):
+    """Photos go in as JPEG, so a dozen of them fit well under the 5 MB storage limit."""
+    import os
+    for i in range(12):
+        noisy = Image.frombytes("RGB", (1000, 1000), os.urandom(3_000_000))  # compresses badly, like a real photo
+        out = io.BytesIO()
+        noisy.save(out, "PNG")
+        catalogue.save_product(db, Product(is_active=True), f"Item {i}", "Frozen", "", "100", (f"{i}.png", out.getvalue()))
+    f = catalogue.build_and_add(db)
+    assert len(f.data) < 3 * 1024 * 1024
+    assert len(PdfReader(io.BytesIO(f.data)).pages[0].images) == 9
+
+
 def test_catalogue_needs_products(db):
     with pytest.raises(storage.StorageError, match="Add some products"):
         catalogue.build_catalogue_pdf(db)
