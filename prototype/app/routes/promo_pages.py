@@ -272,14 +272,18 @@ def leads_page(request: Request, q: str = "", db: Session = Depends(get_db), use
 def add_lead(request: Request, name: str = Form(""), phone: str = Form(""), area: str = Form(""), tags: str = Form(""),
              consent_source: str = Form(""), db: Session = Depends(get_db), user: str = Depends(require_login)):
     try:
-        person, created = leads.add_or_update(db, name, phone, consent_source, area, tags)
+        person, created, note = leads.add_or_update(db, name, phone, consent_source, area, tags)
         db.commit()
     except leads.LeadError as e:
         db.rollback()
         flash(request, str(e), "error")
         return redirect("/leads")
-    flash(request, f"Added {person.display_name}." if created
-          else f"{person.display_name} was already here (same number): tags and consent updated.")
+    if created:
+        flash(request, f"Added {person.display_name}.")
+    elif note:
+        flash(request, f"{person.display_name} was already here (same number): tags updated; {note}.", "warn")
+    else:
+        flash(request, f"{person.display_name} was already here (same number): tags updated.")
     return redirect("/leads")
 
 

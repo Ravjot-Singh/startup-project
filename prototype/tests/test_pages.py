@@ -494,7 +494,7 @@ def _edit(client, cid, **extra):
 def test_marketing_consent_needs_to_say_how(logged_in, db, data):
     c = data["customer"]
     r = _edit(logged_in, c.id, marketing_opt_in="true")
-    assert "error=" in r.headers["location"]
+    assert "Say how they agreed" in logged_in.get(r.headers["location"]).text
     db.refresh(c)
     assert c.marketing_opt_in is False
     _edit(logged_in, c.id, marketing_opt_in="true", consent_source="asked in person at the shop")

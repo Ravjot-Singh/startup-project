@@ -14,9 +14,9 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import business, config, paylinks
+from app import business, clock, config, paylinks
 from app.db import get_db
-from app.models import LINK_CANCELLED, LINK_EXPIRED, LINK_PAID, PayLink
+from app.models import LINK_PAID, PayLink
 from app.routes.pages import render
 
 router = APIRouter()
@@ -30,10 +30,11 @@ def pay_return(request: Request, db: Session = Depends(get_db)):
     link = paylinks.by_external_id(db, request.query_params.get("razorpay_payment_link_id", ""))
     paid = False
     if link is not None:
-        try:
-            paylinks.check(db, link)
-        except paylinks.RazorpayError as e:
-            log.warning("Pay return: %s", e)
+        if not paylinks.recently_checked(link, clock.now()):  # reloading this page doesn't call Razorpay each time
+            try:
+                paylinks.check(db, link)
+            except paylinks.RazorpayError as e:
+                log.warning("Pay return: %s", e)
         paid = link.status == LINK_PAID
     return render(request, "pay_done.html", {"link": link, "paid": paid, "biz": business.details(db)})
 
@@ -48,9 +49,10 @@ def pay_page(token: str, request: Request, db: Session = Depends(get_db)):
     biz = business.details(db)
     uri = business.upi_uri(biz, link.amount, link.note)
     qr = segno.make(uri, error="m").png_data_uri(scale=8, border=3, dark="black", light="white") if uri else None
-    closed = link.status in (LINK_EXPIRED, LINK_CANCELLED)
-    return render(request, "pay.html", {"link": link, "uri": uri, "qr": qr, "biz": biz, "closed": closed,
-                                        "customer": link.customer})
+    closed = paylinks.page_closed(link, clock.now())
+    if closed:
+        uri = qr = None
+    return render(request, "pay.html", {"link": link, "uri": uri, "qr": qr, "biz": biz, "closed": closed})
 
 
 @router.post("/webhooks/razorpay", response_class=PlainTextResponse)

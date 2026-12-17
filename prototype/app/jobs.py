@@ -72,6 +72,15 @@ def _run_tick(db: Session, provider: WhatsAppProvider, now: datetime) -> dict:
             db.rollback()
             log.exception("Checking pay links failed")
 
+    try:  # links asking for more than is owed now (paid another way) are closed
+        from app import paylinks as _paylinks
+
+        if closed := _paylinks.close_outdated(db, now):
+            result["links_closed"] = closed
+    except Exception:
+        db.rollback()
+        log.exception("Closing pay links failed")
+
     if settings.get_bool(db, "sending_paused"):
         result["reminders"] = "paused"
         return result

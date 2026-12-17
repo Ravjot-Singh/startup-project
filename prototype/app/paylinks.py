@@ -47,6 +47,8 @@ API = "https://api.razorpay.com/v1"
 TIMEOUT = 10
 LINK_DAYS = 30          # a Razorpay link stays payable this long
 CHECK_DAYS = 31         # open links younger than this are checked every tick
+PAGE_DAYS = 30          # the app's own pay page closes after this long
+RECHECK_SECONDS = 30    # a page a customer opens asks Razorpay at most this often per link
 MIN_AMOUNT = Decimal(1)  # Razorpay's minimum is Rs. 1
 RECEIPT_NOTE = "Paid by pay link"
 
@@ -242,6 +244,60 @@ def _maybe_send_receipt(db: Session, receipt: Receipt, now: datetime) -> None:
         log.exception("Receipt after a pay-link payment failed")
 
 
+def recently_checked(link: PayLink, now: datetime, seconds: int = RECHECK_SECONDS) -> bool:
+    return link.checked_at is not None and timedelta(0) <= now - link.checked_at < timedelta(seconds=seconds)
+
+
+def page_closed(link: PayLink, now: datetime) -> bool:
+    """The app's own pay page: closed when cancelled or older than PAGE_DAYS."""
+    return link.status in (LINK_EXPIRED, LINK_CANCELLED) or link.created_at < now - timedelta(days=PAGE_DAYS)
+
+
+# ---------- closing links that ask for too much ----------
+
+def _cancel_razorpay(link: PayLink) -> None:
+    _request("POST", f"/payment_links/{link.external_id}/cancel")
+
+
+def close_outdated(db: Session, now: datetime | None = None, customer_id: int | None = None) -> int:
+    """Close open links that ask for more than the customer owes now (paid another way, a bill removed):
+    paying one would take too much. A Razorpay link is checked first (so a payment on it is recorded) and
+    cancelled on Razorpay; it is only marked closed here once Razorpay has cancelled it, so a link that can
+    still be paid is never left unchecked. Returns how many were closed."""
+    now = now or clock.now()
+    q = select(PayLink).where(PayLink.status.in_(LINK_OPEN_STATES))
+    if customer_id is not None:
+        q = q.where(PayLink.customer_id == customer_id)
+    links = list(db.scalars(q))
+    owed = payments.outstanding(db, {lk.customer_id for lk in links}) if links else {}
+    closed = 0
+    for link in links:
+        if link.amount - Decimal(link.amount_recorded or 0) <= owed.get(link.customer_id, Decimal(0)):
+            continue
+        if link.provider == PAYLINK_UPI:
+            link.status = LINK_CANCELLED
+            closed += 1
+            continue
+        if not config.razorpay_on():
+            continue
+        try:
+            check(db, link, now)
+            if link.status not in LINK_OPEN_STATES or Decimal(link.amount_paid or 0) > 0:
+                continue  # paid (or part paid: Razorpay won't cancel those) meanwhile
+            if link.amount <= payments.outstanding(db, [link.customer_id]).get(link.customer_id, Decimal(0)):
+                continue
+            _cancel_razorpay(link)
+            link.status = LINK_CANCELLED
+            closed += 1
+        except RazorpayError as e:
+            db.rollback()
+            log.warning("Closing pay link %s: %s", link.external_id, e)
+            if e.unreachable:
+                break
+    db.commit()
+    return closed
+
+
 def open_links(db: Session, customer_id: int | None = None, now: datetime | None = None) -> list[PayLink]:
     now = now or clock.now()
     q = select(PayLink).where(PayLink.provider == PAYLINK_RAZORPAY, PayLink.status.in_(LINK_OPEN_STATES),
@@ -251,12 +307,15 @@ def open_links(db: Session, customer_id: int | None = None, now: datetime | None
     return list(db.scalars(q.order_by(PayLink.id)))
 
 
-def check_open(db: Session, customer_id: int | None = None, now: datetime | None = None) -> Decimal:
-    """Check every open Razorpay link (of one customer, or all). Returns the money newly recorded."""
+def check_open(db: Session, customer_id: int | None = None, now: datetime | None = None, skip_recent: int = 0) -> Decimal:
+    """Check every open Razorpay link (of one customer, or all). Returns the money newly recorded.
+    skip_recent: leave out links checked less than this many seconds ago (pages people open)."""
     if not config.razorpay_on():
         return Decimal(0)
+    now = now or clock.now()
     total = Decimal(0)
-    for link_id, external_id in [(lk.id, lk.external_id) for lk in open_links(db, customer_id, now)]:
+    due = [lk for lk in open_links(db, customer_id, now) if not (skip_recent and recently_checked(lk, now, skip_recent))]
+    for link_id, external_id in [(lk.id, lk.external_id) for lk in due]:
         try:
             total += check(db, db.get(PayLink, link_id), now).recorded
         except RazorpayError as e:

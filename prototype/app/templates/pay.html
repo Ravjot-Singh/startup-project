@@ -10,7 +10,8 @@
   <p class="greeting">Please ask {{ biz.name }} for a new one{% if biz.phone %} on {{ biz.phone }}{% endif %}.</p>
 {% else %}
   <h1 class="pay-amount">₹{{ link.amount | inr }}</h1>
-  <p class="greeting">{{ customer.display_name }}{% if link.note.startswith('Bill ') %} · {{ link.note }}{% else %} · balance due{% endif %}</p>
+  {#- no customer name: anyone the link is forwarded to sees only the amount -#}
+  <p class="greeting">{% if link.note.startswith('Bill ') %}{{ link.note }}{% else %}Balance due{% endif %}</p>
   {% if uri %}
   <a class="btn pay-open" href="{{ uri }}">{{ ui.icon('wallet') }} Open UPI app to pay</a>
   <p class="muted small">On a phone this opens Google Pay, PhonePe, Paytm or your bank's app with the amount filled in.</p>

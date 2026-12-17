@@ -41,9 +41,9 @@ def test_part_paid_and_its_limits(logged_in, db):
     assert old.status == "partial" and old.balance == Decimal(700)
     assert db.query(Receipt).one().received_on == date(2026, 11, 15)
     r = post(logged_in, f"/invoices/{old.id}/paid", how="part", amount="900", mode="cash", received_on="")
-    assert "error=" in r.headers["location"] and db.query(Receipt).count() == 1
+    assert "only has" in logged_in.get(r.headers["location"]).text and db.query(Receipt).count() == 1
     r = post(logged_in, f"/invoices/{old.id}/paid", how="part", amount="", mode="cash", received_on="")
-    assert "error=" in r.headers["location"]
+    assert "error=" not in r.headers["location"] and "Enter the amount received" in logged_in.get(r.headers["location"]).text
 
 
 def test_receipt_goes_only_when_ticked(logged_in, db):

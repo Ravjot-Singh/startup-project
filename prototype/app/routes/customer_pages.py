@@ -40,7 +40,7 @@ from app.models import (
     ReminderStep,
 )
 from app.reminders import engine
-from app.routes.pages import _404, _save_rule, flash, redirect, render, require_login
+from app.routes.pages import _404, _save_rule, fail, flash, redirect, render, require_login
 from app.security import csrf_protect
 from app.whatsapp.provider import get_provider
 
@@ -104,7 +104,7 @@ def customer_page(request: Request, db: Session, c: Customer, page: str = "hub",
                   values: dict | None = None, status_code: int = 200):
     now = clock.now()
     today = now.date()
-    ctx = {"c": c, "page": page, "reach": reach(db, c), "error": error or request.query_params.get("error"),
+    ctx = {"c": c, "page": page, "reach": reach(db, c), "error": error,
            "values": values or {}} | _money(db, c, today)
     if page in ("hub", "messages"):
         ctx |= _messages(db, c, now, None if page == "messages" else 3)
@@ -117,7 +117,8 @@ def customer_page(request: Request, db: Session, c: Customer, page: str = "hub",
     if page == "payments":
         if config.razorpay_on():
             try:
-                paylinks.check_open(db, c.id)  # anything paid through a link shows up as soon as the page opens
+                # anything paid through a link shows up as soon as the page opens (Razorpay asked at most once a minute)
+                paylinks.check_open(db, c.id, skip_recent=60)
             except Exception:
                 db.rollback()
         ctx["links"] = db.scalars(select(PayLink).where(PayLink.customer_id == c.id).order_by(PayLink.id.desc()).limit(10)).all()
@@ -149,7 +150,7 @@ def customer_send_hour(cid: int, request: Request, hour: str = Form(""), db: Ses
     elif hour.isdigit() and 0 <= int(hour) <= 23:
         c.send_hour = int(hour)
     else:
-        return redirect(f"/customers/{cid}/sending?error=Choose+an+hour")
+        return fail(request, "Choose an hour", f"/customers/{cid}/sending")
     db.commit()
     start, end = settings.get_int(db, "send_window_start"), settings.get_int(db, "send_window_end")
     h = engine.send_hour(db, c)
@@ -210,7 +211,7 @@ def customer_telegram(cid: int, request: Request, db: Session = Depends(get_db),
         from app.channels.telegram import invite_link
 
         link = invite_link(db, c)
-        ctx["link"], ctx["code"] = link, c.telegram_link_code
+        ctx["link"], ctx["code"], ctx["needs_code"] = link, c.telegram_link_code, not c.telegram_link_code
         # whole-pixel squares on white, lowest error level: big sharp squares that scan off a laptop screen
         ctx["qr"] = segno.make(link, error="l", micro=False).png_data_uri(scale=8, border=4, dark="black", light="white") if link else None
         if link:
@@ -222,10 +223,15 @@ def customer_telegram(cid: int, request: Request, db: Session = Depends(get_db),
 @router.post("/customers/{cid}/telegram/new-code")
 def customer_telegram_new_code(cid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
     c = _customer(db, cid)
-    if not c.telegram_chat_id:
-        c.telegram_link_code = None  # links already shared stop working; the page makes a new one
-        db.commit()
-        flash(request, "New invite made. The old link and code no longer work.")
+    if c.telegram_chat_id:
+        flash(request, "They're already connected. Disconnect them first (How and when we send) to make a new invite.", "warn")
+        return redirect(f"/customers/{cid}/telegram")
+    had = bool(c.telegram_link_code)
+    c.telegram_link_code = None  # links already shared stop working
+    from app.channels.telegram import ensure_link_code
+
+    ensure_link_code(db, c)
+    flash(request, "New invite made. The old link and code no longer work." if had else "Invite made.")
     return redirect(f"/customers/{cid}/telegram")
 
 
@@ -406,7 +412,7 @@ def bill_paid(iid: int, request: Request, how: str = Form("full"), amount: str =
         receipt = payments.record_payment(db, c, money, on, mode, None, {inv.id: money})  # the bill shows in its split
     except payments.PaymentError as e:
         db.rollback()
-        return redirect(back + "?error=" + quote_plus(str(e)))
+        return fail(request, str(e), back)
     text = f"₹{ui.inr(receipt.amount)} received for bill {inv.invoice_no}."
     if send_receipt:
         text += " " + _receipt_note(db, receipt)

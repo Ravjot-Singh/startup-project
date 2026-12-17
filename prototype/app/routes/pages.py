@@ -107,8 +107,20 @@ def render(request: Request, name: str, ctx: dict | None = None, status_code: in
     return templates.TemplateResponse(request, name, base | (ctx or {}), status_code=status_code)
 
 
+FLASH_MAX = 400  # the session lives in a cookie (4 KB at most): a longer note would end the login
+
+
 def flash(request: Request, text: str, kind: str = "ok") -> None:
+    if len(text) > FLASH_MAX:
+        text = text[: FLASH_MAX - 1].rsplit(" ", 1)[0] + "…"
     request.session["flash"] = {"text": text, "kind": kind}  # shown once on the next page
+
+
+def fail(request: Request, text: str, url: str) -> RedirectResponse:
+    """Back to a page with an error note. The note travels in the session, never in the address, so a link
+    from someone else can't make the app show their text."""
+    flash(request, text, "error")
+    return redirect(url)
 
 
 def _404():
@@ -213,7 +225,7 @@ def customer_channel(cid: int, request: Request, channel: str = Form("auto"), db
                      user: str = Depends(require_login)):
     c = db.get(Customer, cid) or _404()
     if channel != "auto" and channel not in config.enabled_channels():
-        return redirect(f"/customers/{cid}/sending?error=" + quote_plus("That channel is switched off"))
+        return fail(request, "That channel is switched off", f"/customers/{cid}/sending")
     c.channel = channel
     db.commit()
     flash(request, f"{c.display_name}: messages go by {channels.label(channel).lower()}"
@@ -224,9 +236,13 @@ def customer_channel(cid: int, request: Request, channel: str = Form("auto"), db
 @router.post("/customers/{cid}/telegram/disconnect")
 def customer_telegram_disconnect(cid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
     c = db.get(Customer, cid) or _404()
+    old_chat = c.telegram_chat_id
     c.telegram_chat_id = c.telegram_linked_at = None
     c.telegram_link_code = None  # the old invite link stops working; a new one is made
     db.commit()
+    from app.channels.telegram import tell_disconnected
+
+    tell_disconnected(old_chat, business.details(db).name)
     flash(request, f"Telegram disconnected for {c.display_name}.")
     return redirect(f"/customers/{cid}/sending#mode")
 
@@ -255,12 +271,12 @@ def customer_edit(
     c = db.get(Customer, cid) or _404()
     days = int(credit_days) if credit_days.strip().isdigit() else -1
     if not 0 <= days <= 365:
-        return redirect(f"/customers/{cid}/details?error=" + quote_plus("Credit days must be between 0 and 365"))
+        return fail(request, "Credit days must be between 0 and 365", f"/customers/{cid}/details")
     if len(area) > 100 or len(salesman) > 100:
-        return redirect(f"/customers/{cid}/details?error=" + quote_plus("Keep the area and salesman under 100 letters"))
+        return fail(request, "Keep the area and salesman under 100 letters", f"/customers/{cid}/details")
     if marketing_opt_in and not c.marketing_opt_in:
         if not consent_source.strip():
-            return redirect(f"/customers/{cid}/details?error=" + quote_plus("Say how they agreed to offers (e.g. asked in person on 18 Nov)"))
+            return fail(request, "Say how they agreed to offers (e.g. asked in person on 18 Nov)", f"/customers/{cid}/details")
         c.marketing_consent_at, c.marketing_consent_source = clock.now(), consent_source.strip()[:200]
     elif not marketing_opt_in:
         c.marketing_consent_at = c.marketing_consent_source = None
@@ -271,7 +287,7 @@ def customer_edit(
     if phone.strip():
         normalized = normalize_phone(phone)
         if not normalized:
-            return redirect(f"/customers/{cid}/details?error=That+doesn%27t+look+like+a+mobile+number")
+            return fail(request, "That doesn't look like a mobile number", f"/customers/{cid}/details")
         c.phone = normalized
     else:
         c.phone = None
@@ -341,7 +357,7 @@ def undo_payment(rid: int, request: Request, db: Session = Depends(get_db), user
     try:
         payments.undo_receipt(db, r)
     except payments.PaymentError as e:
-        return redirect(f"/customers/{cid}/payments?error=" + quote_plus(str(e)))
+        return fail(request, str(e), f"/customers/{cid}/payments")
     flash(request, f"Payment of ₹{ui.inr(amount)} removed.")
     return redirect(f"/customers/{cid}/payments")
 

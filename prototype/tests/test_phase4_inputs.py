@@ -56,7 +56,7 @@ def test_a_nan_payment_is_refused(logged_in, db):
 def test_credit_days_are_checked_on_edit(logged_in, db, days):
     c = entry.new_customer(db, "Edit Shop", phone="9876500005")
     r = logged_in.post(f"/customers/{c.id}/edit", data={"credit_days": days, "csrf_token": logged_in.csrf})
-    assert r.status_code == 303 and "error=" in r.headers["location"]
+    assert r.status_code == 303 and "Credit days must be" in logged_in.get(r.headers["location"]).text
     db.refresh(c)
     assert c.credit_days == 15
 

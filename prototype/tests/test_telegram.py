@@ -91,14 +91,30 @@ def update(chat_id, text):
 def test_invite_link_connects_the_customer(bot, db):
     replies = bot.post(f"{BASE}/sendMessage").mock(return_value=ok({"message_id": 1}))
     c = make_customer(db)
+    assert tg.invite_link(db, c) is None  # no invite until the owner makes one
+    code = tg.ensure_link_code(db, c)
     link = tg.invite_link(db, c)
-    assert link == f"https://t.me/abc_dues_bot?start={c.telegram_link_code}"
-    assert tg.invite_link(db, c) == link  # the same link every time
+    assert link == f"https://t.me/abc_dues_bot?start={code}"
+    assert tg.invite_link(db, c) == link  # the same link until it is used
 
-    handle_update(db, update("777", f"/start {c.telegram_link_code}"), tg.telegram_channel())
+    handle_update(db, update("777", f"/start {code}"), tg.telegram_channel())
     db.refresh(c)
     assert c.telegram_chat_id == "777" and c.telegram_linked_at is not None
+    assert c.telegram_link_code is None  # used up
     assert "Connected!" in json.loads(replies.calls[0].request.content)["text"]
+
+
+def test_an_old_invite_cant_take_over_a_connected_chat(bot, db):
+    replies = bot.post(f"{BASE}/sendMessage").mock(return_value=ok({"message_id": 1}))
+    c = make_customer(db)
+    code = tg.ensure_link_code(db, c)
+    handle_update(db, update("777", f"/start {code}"), tg.telegram_channel())
+    c.telegram_link_code = code  # even if the same code were still around
+    db.commit()
+    handle_update(db, update("666", f"/start {code}"), tg.telegram_channel())
+    db.refresh(c)
+    assert c.telegram_chat_id == "777"
+    assert "already been used" in json.loads(replies.calls[-1].request.content)["text"]
 
 
 def test_new_codes_have_no_look_alike_characters(db):
@@ -204,6 +220,10 @@ def test_customer_page_shows_the_invite_and_saves_the_channel(bot, logged_in, db
     assert f'href="/customers/{c.id}/telegram"' in page
     assert db.get(Customer, c.id).telegram_link_code is None  # no invite until it's asked for
     page = logged_in.get(f"/customers/{c.id}/telegram").text
+    assert "Make an invite link" in page and db.get(Customer, c.id).telegram_link_code is None  # a GET makes nothing
+    r = logged_in.post(f"/customers/{c.id}/telegram/new-code", data={"csrf_token": logged_in.csrf})
+    assert r.status_code == 303
+    page = logged_in.get(f"/customers/{c.id}/telegram").text
     assert "https://t.me/abc_dues_bot?start=" in page
     code = db.get(Customer, c.id).telegram_link_code
     assert 'src="data:image/png;base64,' in page and f"/start {code}" in page  # a sharp QR, and the typed fallback
@@ -213,11 +233,16 @@ def test_customer_page_shows_the_invite_and_saves_the_channel(bot, logged_in, db
     assert db.get(Customer, c.id).channel == "telegram"  # unofficial WhatsApp is off: not offered, not accepted
 
 
-def test_disconnect(bot, logged_in, db):
+def test_disconnect_tells_the_old_chat(bot, logged_in, db):
+    told = bot.post(f"{BASE}/sendMessage").mock(return_value=ok({"message_id": 1}))
     c = make_customer(db, telegram_chat_id="777")
+    r = logged_in.post(f"/customers/{c.id}/telegram/new-code", data={"csrf_token": logged_in.csrf})
+    assert r.status_code == 303 and db.get(Customer, c.id).telegram_link_code is None  # connected: no new invite
     logged_in.post(f"/customers/{c.id}/telegram/disconnect", data={"csrf_token": logged_in.csrf})
     c = db.get(Customer, c.id)
     assert c.telegram_chat_id is None and c.telegram_link_code is None
+    sent = json.loads(told.calls[0].request.content)
+    assert sent["chat_id"] == "777" and "no longer connected" in sent["text"]
 
 
 def test_check_reports_the_bot(bot):

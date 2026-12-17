@@ -280,10 +280,10 @@ def test_catalogue_used_by_a_promotion_is_kept(db, crowd):
 # ---------- leads ----------
 
 def test_add_lead_and_merge_by_number(db):
-    lead, created = leads.add_or_update(db, "Hotel Blue", "98111 00011", "trade fair form", area="Civil Lines", tags="Hotel")
+    lead, created, _ = leads.add_or_update(db, "Hotel Blue", "98111 00011", "trade fair form", area="Civil Lines", tags="Hotel")
     assert created and lead.is_lead and lead.phone == "919811100011" and lead.marketing_opt_in
     assert lead.marketing_consent_source == "trade fair form" and lead.marketing_consent_at
-    again, created = leads.add_or_update(db, "Hotel Blue Ltd", "+91 98111-00011", "phone call", tags="wholesale, hotel")
+    again, created, _ = leads.add_or_update(db, "Hotel Blue Ltd", "+91 98111-00011", "phone call", tags="wholesale, hotel")
     assert not created and again.id == lead.id and again.tag_list == ["hotel", "wholesale"]
     assert again.marketing_consent_source == "trade fair form"  # first consent record kept
 
@@ -294,11 +294,23 @@ def test_lead_needs_number_and_consent(db, phone, consent, message):
         leads.add_or_update(db, "X", phone, consent)
 
 
-def test_existing_customer_found_by_number_gets_consent_not_duplicated(db):
+def test_existing_customer_found_by_number_is_not_duplicated_and_offers_stay_off(db):
     c = person(db, "Sharma Store", 1, consent=False)
     db.commit()
-    same, created = leads.add_or_update(db, "Sharma", c.phone[2:], "asked at shop", tags="grocery")
-    assert not created and same.id == c.id and not same.is_lead and same.marketing_opt_in
+    same, created, note = leads.add_or_update(db, "Sharma", c.phone[2:], "asked at shop", tags="grocery")
+    assert not created and same.id == c.id and not same.is_lead and not same.marketing_opt_in
+    assert note == leads.NOTE_CUSTOMER and "grocery" in same.tag_list
+
+
+def test_a_lead_list_never_switches_offers_back_on_after_stop(db):
+    from app.routes.webhooks import apply_opt_out_words
+
+    lead, _, _ = leads.add_or_update(db, "Hotel Blue", "9811100011", "trade fair")
+    apply_opt_out_words(lead, "STOP")
+    db.commit()
+    res = leads.import_leads(db, "leads.csv", b"Name,Mobile\nHotel Blue,9811100011\n", "another fair")
+    assert res.updated == 1 and len(res.left_off) == 1 and "said no" in res.left_off[0]
+    assert not lead.marketing_opt_in and not lead.whatsapp_opt_in
 
 
 def test_import_leads_csv(db):
@@ -322,7 +334,7 @@ def test_import_leads_without_any_consent_is_refused(db):
 
 
 def test_lead_becomes_customer_when_billed(db):
-    lead, _ = leads.add_or_update(db, "Hotel Blue", "9811100011", "trade fair")
+    lead, _, _ = leads.add_or_update(db, "Hotel Blue", "9811100011", "trade fair")
     db.commit()
     import_outstanding(db, "busy.csv", b"Bill No,Party Name,Bill Date,Bill Amount,Pending Amount\nB1,Hotel Blue,01-11-2026,900,900\n",
                        full_outstanding_report=False)

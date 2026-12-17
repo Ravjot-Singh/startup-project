@@ -122,7 +122,8 @@ def canonical_code(code: str) -> str:
 
 
 def ensure_link_code(db: Session, customer: Customer) -> str:
-    """The code in this customer's invite link (made once, kept so links already shared keep working)."""
+    """The code in this customer's invite link (made when the owner asks for an invite, kept until it is used:
+    connecting uses it up, so an old invite can't take the chat over later)."""
     if not customer.telegram_link_code:
         while True:
             code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
@@ -148,10 +149,22 @@ def find_by_link_code(db: Session, code: str) -> Customer | None:
 
 
 def invite_link(db: Session, customer: Customer) -> str | None:
-    """t.me link that connects this customer's Telegram, or None if Telegram is off or the bot can't be reached."""
-    if not config.TELEGRAM_BOT_TOKEN:
+    """t.me link with this customer's current invite code, or None if there is no code yet (the owner makes one
+    with a button), Telegram is off, or the bot can't be reached."""
+    if not config.TELEGRAM_BOT_TOKEN or not customer.telegram_link_code:
         return None
     username = telegram_channel().username()
     if not username:
         return None
-    return f"https://t.me/{username}?start={ensure_link_code(db, customer)}"
+    return f"https://t.me/{username}?start={customer.telegram_link_code}"
+
+
+def tell_disconnected(chat_id: str | None, business_name: str) -> None:
+    """Best effort: the chat that was connected hears that it won't get messages any more."""
+    if not chat_id or not config.TELEGRAM_BOT_TOKEN:
+        return
+    try:
+        telegram_channel().send_text(chat_id, f"This chat is no longer connected to {business_name}: you won't get bills "
+                                              "or reminders here any more.")
+    except TelegramError as e:
+        log.warning("Telegram: couldn't tell a disconnected chat: %s", e)

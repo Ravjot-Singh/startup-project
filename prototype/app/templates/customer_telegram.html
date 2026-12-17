@@ -11,8 +11,13 @@
   <p>Telegram is switched off. Add the bot's token (TELEGRAM_BOT_TOKEN) to turn it on.</p>
   {% elif c.telegram_chat_id %}
   {{ ui.empty('clear', 'Connected.', 'Messages can go to them on Telegram since ' ~ (c.telegram_linked_at | when(today)) ~ '.') }}
+  {% elif needs_code %}
+  <p>Make an invite link for {{ c.display_name }}, then send it to them. It connects one Telegram chat, once.</p>
+  <form method="post" action="/customers/{{ c.id }}/telegram/new-code">{{ csrf_input(request) }}
+    <button>{{ ui.icon('link') }} Make an invite link</button>
+  </form>
   {% elif not link %}
-  <p>The Telegram bot can't be reached right now, so no invite could be made. Try again in a minute.</p>
+  <p>The Telegram bot can't be reached right now, so the invite can't be shown. Try again in a minute.</p>
   {% else %}
   <ol class="steps-howto">
     <li><span>Send them the link, or let them scan the code with their phone camera.</span></li>
@@ -35,7 +40,7 @@
   </div>
   <form method="post" action="/customers/{{ c.id }}/telegram/new-code" class="section">{{ csrf_input(request) }}
     <button class="quiet">{{ ui.icon('link') }} Make a new invite</button>
-    <span class="muted small">The old link and code stop working.</span>
+    <span class="muted small">The old link and code stop working. A link works once: after they connect, it's used up.</span>
   </form>
   {% endif %}
 </section>

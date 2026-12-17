@@ -38,9 +38,16 @@ def _link(db: Session, channel: TelegramChannel | None, chat_id: str, code: str)
                                  "please open the link they shared with you, or send /start followed by the code "
                                  "shown under it.")
         return
+    if customer.telegram_chat_id and customer.telegram_chat_id != chat_id:
+        # Already connected to another chat: an old or forwarded invite never takes it over. The owner
+        # disconnects them first and makes a new invite.
+        log.warning("Telegram: invite for customer %s used by another chat; refused", customer.id)
+        _reply(channel, chat_id, f"This invite has already been used. Please ask {business.details(db).name} for a new one.")
+        return
     for other in db.scalars(select(Customer).where(Customer.telegram_chat_id == chat_id, Customer.id != customer.id)):
         other.telegram_chat_id = None  # one Telegram chat belongs to one customer
     customer.telegram_chat_id, customer.telegram_linked_at = chat_id, clock.now()
+    customer.telegram_link_code = None  # used up: the link can't connect anyone else
     db.commit()
     log.info("Telegram connected for customer %s", customer.id)
     _reply(channel, chat_id, f"Connected! {business.details(db).name} will send your bills and payment reminders here "
