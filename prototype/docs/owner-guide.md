@@ -107,6 +107,8 @@ don't open plain UPI codes, so it is a normal web link).
   button to your UPI ID. The money goes straight to your bank, so record it yourself (quick buttons above).
   This page works when the app is online (on your own computer only you can open it).
 - Each message's page shows its pay link and whether it was paid; the **Payments** page lists the links sent.
+- A link closes by itself when it asks for more than the customer still owes (say you recorded a cash
+  payment), and the app's own pay pages close after 30 days. The next reminder carries a fresh link.
 - To message customers automatically when they pay by link: Settings → Your business → **Send a receipt for
   link payments** (off at first).
 
@@ -170,6 +172,8 @@ The **Promotions** tab:
   reorder invitations.
 - **Leads**: people who aren't customers yet. Add them one by one or import a list. Always note how they
   agreed to hear from you. A lead becomes a customer automatically when a Busy upload has a bill for them.
+  Importing a list never switches offers back on for someone who said stop or who is already a customer;
+  the result says how many were left as they were.
 - **New promotion**:
   1. Choose what to send: a catalogue, or a photo with an offer line.
   2. Choose who gets it: customers, leads or both, by area, salesman or tag.
@@ -217,9 +221,11 @@ and showing the app; the spare number can be banned by WhatsApp, so never use yo
 - **Linking the spare phone:** Settings → **Channels and devices**. On the spare phone open WhatsApp →
   Settings → **Linked devices** → **Link a device** and point it at the QR code. The page shows **Connected**
   by itself. *Unlink the demo phone* logs it out.
-- **Telegram:** on a customer's **How and when we send** page, press **Connect** next to Telegram. Only then is their
-  invite made: a link, a QR code to scan, *Copy link* and *Share by WhatsApp*. Once they press Start in the
-  bot, they are connected. Settings → Channels and devices lists who still needs an invite.
+- **Telegram:** on a customer's **How and when we send** page, press **Connect** next to Telegram, then
+  **Make an invite link**: a link, a QR code to scan, *Copy link* and *Share by WhatsApp*. Once they press
+  Start in the bot, they are connected. Each invite works **once**; to move a customer to another Telegram
+  account, press *Disconnect* first (their old chat is told) and make a new invite. Settings → Channels and
+  devices lists who still needs an invite.
 - The spare number writes only to people who sent it “hi” first; the customer's sending page shows whether
   it may write to them yet.
 - Pages update by themselves while open (the **Live** dot): you see messages being sent, delivered and
@@ -239,4 +245,11 @@ The full setup and a short demo script are in `docs/demo-channels.md`.
   marked paid, and **Undo** if that was wrong. Then check the payments on the customer's page.
 - **A bill PDF wasn't attached.** The upload says why. Rename the file to just the bill number (e.g.
   `1001.pdf`) and upload it again.
+- **"Too many tries" at login.** After 5 wrong passwords the login waits 30 seconds, and the wait doubles
+  with each further wrong try (up to 15 minutes). Wait, then type it carefully. You are also logged out
+  after 12 hours, and everywhere when the password changes.
+- **Running it on your own computer.** `python run_local.py` shows the login password when it starts. If
+  your `.env` still has a sample password, a random one is made and kept in `.local-secrets.json`. A local
+  run never sends real WhatsApp Business messages (add `--meta` only when you mean to), and it refuses the
+  online database unless `ALLOW_SHARED_DB=1` is set.
 - **Anything else.** Press **Pause all sending** first, then look. Nothing goes out while it is paused.

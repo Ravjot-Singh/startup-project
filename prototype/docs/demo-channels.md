@@ -67,8 +67,10 @@ don't know the number.
 ## Connecting a customer on Telegram
 
 A bot can only message people who pressed **Start** on it. Each customer's page has their own invite link
-and QR code (their page → *How and when we send* → *Connect* next to Telegram; the invite is made only then). When they open it and press Start, they're connected and the
-bot confirms. **STOP** and **START** work like on WhatsApp.
+and QR code (their page → *How and when we send* → *Connect* next to Telegram → **Make an invite link**). When they open it and press Start, they're connected and the
+bot confirms. **STOP** and **START** work like on WhatsApp. An invite works once: someone else opening the
+same link is told it was already used. To switch a customer to another Telegram account, *Disconnect*
+them first (the old chat is told), then make a new invite.
 
 If the link or QR code doesn't work on their phone (the Start button on the t.me web page does nothing
 without the Telegram app, and Telegram's own "Scan QR" only reads login codes), they can search for the
@@ -127,8 +129,9 @@ webhook by itself every time it starts; no Shell needed. A sleeping free service
 call, so a /start may take up to a minute to be answered.
 
 **One bot, one place.** A bot delivers its messages either to the online app (webhook) or to the app on your
-computer (`run_local.py` switches it to fetching them itself). Running both with the same bot takes the bot
-away from the online app until that restarts. Easiest: make a second bot with @BotFather for your computer.
+computer (fetching them itself). If the online app has set its webhook, the app on your computer leaves the
+bot alone and logs why, so the online app keeps working. To take the bot anyway, set `TELEGRAM_TAKE_BOT=1`
+(the online app gets it back when it restarts). Easiest: make a second bot with @BotFather for your computer.
 
 **Free limits.** Neon's free database has about 400 hours a month and sleeps after 5 minutes unused. Keep
 cron-job.org at every 10 minutes during sending hours (see [deploy.md](deploy.md)); for a live demo you can

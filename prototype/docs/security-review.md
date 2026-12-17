@@ -1,7 +1,7 @@
 # Security and robustness review: 17 Dec 2026
 
 What was tested:
-- **Automated tests:** all of them pass (Python 498 passed, 1 skipped at the review; 515 after Phase 1; WhatsApp demo sender 6 passed).
+- **Automated tests:** all of them pass (Python 498 passed, 1 skipped at the review; 515 after Phase 1; 582 passed, 1 skipped after Phase 6; WhatsApp demo sender 6 passed).
 - **Pages:** all 57 pages load without errors (scratch database, test mode, nothing sent).
 - **Main actions, with hostile inputs:**
   - adding customers and bills;
@@ -123,6 +123,21 @@ Each phase is a separate change with its own tests, committed locally.
 6. **Pay-link checks** (M11): one bad link is skipped and marked, and the rest are still checked.
 
 **Phase 2: login and web hardening** (H2, M1, M3, L2, L3, L1 login part)
+
+> **Done (17 Dec 2026).**
+> - **Login:** 5 free tries per IP and per username, then a wait that starts at 30 seconds and doubles up to
+>   15 minutes. Failures are logged. Online, the client IP is the last `X-Forwarded-For` entry (the one
+>   Render adds). Passwords are compared as bytes, and production needs a password of 14+ characters.
+> - **Sessions:** a fresh session at login. It holds the login time and a mark of the password, so it ends
+>   after 12 hours or when the password changes.
+> - **Pages:** no inline scripts are left (`early.js`, `data-confirm` / `data-autosubmit` / `data-copy-from`
+>   handled in `theme.js`). CSP is `script-src 'self'`, with `frame-ancestors 'none'`, nosniff, a
+>   Referrer-Policy, a Permissions-Policy, and HSTS online. `/docs`, `/redoc` and `/openapi.json` are off.
+> - **Request size:** 64 KB for forms, 25 MB for uploads (60 MB for bill PDFs), 1 MB for webhooks. Checked
+>   before the body is read, chunked bodies included. CSRF says 403 before reading a form when there's no
+>   session.
+> - FastAPI 0.124.4 / Starlette 0.50.0 (CVE fixes).
+> - Tests: `tests/test_phase2_web.py`.
 1. **Login limits** (H2):
    - 5 tries, then an increasing wait, per IP and per username; failures are logged.
    - Online, the client IP comes only from Render's proxy (not `--forwarded-allow-ips '*'`).
@@ -139,6 +154,24 @@ Each phase is a separate change with its own tests, committed locally.
    - Comparisons are done on bytes, so "é" no longer crashes the login.
 
 **Phase 3: the local run can't touch real things** (H3, M9, M10, L7, L8, L10)
+
+> **Done (17 Dec 2026).**
+> - **WhatsApp Business:** `run_local.py` uses test mode (dryrun) unless started with `--meta`. Sample
+>   customers have numbers that can't exist (91000000xx).
+> - **Secrets:** when `SESSION_SECRET` or `ADMIN_PASSWORD` is a default or weak in development, the app makes
+>   random ones in `prototype/.local-secrets.json` (gitignored) and `run_local.py` prints the password. The
+>   app doesn't write to `.env`. The demo sender uses the same file.
+> - **Hosts:** the app only answers to 127.0.0.1, localhost and the `APP_URL` host in development
+>   (`EXTRA_HOSTS` adds more). The demo sender only answers to 127.0.0.1 / localhost (421 otherwise).
+> - **Live system:** outside production a non-SQLite database is refused unless `ALLOW_SHARED_DB=1`. Local
+>   Telegram polling leaves a bot alone when the online app has set a webhook, unless `TELEGRAM_TAKE_BOT=1`.
+> - **Webhooks:** unsigned Meta webhooks get 503 unless `ALLOW_UNSIGNED_WEBHOOKS=1`; non-JSON gets 415.
+>   `/webhooks/telegram` is 404 unless Telegram is in webhook mode.
+> - **Demo sender:** starts with only the variables it needs, keeps at most 500 callbacks, and is restarted
+>   if it stops (at most 5 times an hour).
+> - **Production:** Render, any `APP_ENV` other than development/dev/local/test, or (with no `APP_ENV`) a
+>   Postgres database.
+> - Tests: `tests/test_phase3_local.py`.
 1. **Real WhatsApp sends from a local run** (H3):
    - `run_local.py` forces WhatsApp Business into test mode (dryrun) unless started with `--meta`.
    - The sample customers get clearly fake numbers.
@@ -159,6 +192,19 @@ Each phase is a separate change with its own tests, committed locally.
 6. **Production detection** (L10): Render (the `RENDER` variable) or a Postgres URL also counts as production.
 
 **Phase 4: input checks everywhere** (L1, M8, L9)
+
+> **Done (17 Dec 2026).**
+> - **Amounts:** one `parse_money` refuses NaN, infinity, negatives and anything over ₹9,99,99,99,999.99, for
+>   bills, payments, products and imports.
+> - **Days, dates, pages:** credit days 0–365; new bill dates within 2 years of today; page numbers clamped.
+> - **Text:** over-long text is cut to the column size just before it is saved; imports give a row error for
+>   an over-long bill number or name.
+> - **Imports:** a savepoint per row, so a database error is a row error. A fake xlsx, a bad CSV or blank
+>   headers give a clear message.
+> - **Big files:** at most 20,000 rows × 60 columns; photos only JPEG/PNG/WebP up to 40 MP; uploads read
+>   only up to their limit. The heavy work runs off the main loop.
+> - **Downloads:** ASCII file name plus UTF-8 `filename*`.
+> - Tests: `tests/test_phase4_inputs.py`.
 1. **Amounts:**
    - One `parse_money` rejects NaN and Infinity, and anything over ₹99,99,99,999.99 (the column limit).
    - It's used for bills, payments, products and message amounts.
@@ -180,6 +226,19 @@ Each phase is a separate change with its own tests, committed locally.
 7. **Blocking work** (L9): imports and uploads run off the main loop (plain `def` routes or a thread pool).
 
 **Phase 5: Telegram, consent and pay links** (M2, M7, L6, L11)
+
+> **Done (17 Dec 2026).**
+> - **Telegram:** an invite link is made only by pressing *Make an invite link* (POST). It works once. A
+>   connected customer must be disconnected first, and the old chat is told.
+> - **Leads:** a list import never switches offers on for someone already there (said stop, or a
+>   customer). The result says how many were left as they were.
+> - **Pay links:** a link asking for more than the customer still owes is closed by the regular tick
+>   (Razorpay links are cancelled through the API first). The app's own pay pages close after 30 days, and
+>   the pay page no longer shows the customer's name. `/pay/return` and the payments page check Razorpay
+>   at most every 30 / 60 seconds per link.
+> - **Errors:** shown as a flash message on the next page, not in the URL. Flash text is capped at 400
+>   characters.
+> - Tests: `tests/test_phase5_links.py`.
 1. **Telegram invite codes** (M2):
    - The code is used up when it connects.
    - A connected customer must be disconnected by the owner before re-linking.
@@ -196,5 +255,10 @@ Each phase is a separate change with its own tests, committed locally.
    - The payments page checks Razorpay at most once a minute.
 
 **Phase 6: tidy-up** (Info): Telegram secret format, outdated comments, Python/jinja2/tzdata versions, bot-token-safe errors, the live-update watcher fix.
+
+> **Done (17 Dec 2026).** A Telegram webhook secret with characters Telegram refuses is turned into a safe
+> one. The bot token is hidden in error messages. Live updates page by (time, id), so rows saved in the same
+> second aren't missed, and the watcher's memory is capped. jinja2 3.1.6, tzdata 2026.6, python-multipart
+> 0.0.35; Render uses Python 3.11.14. Tests: `tests/test_phase6_tidy.py`.
 
 Suggested order: Phase 1 and the H3 part of Phase 3 first (they protect money and real customers), then Phase 2 before the app goes online for real, then 4, 5 and 6.
