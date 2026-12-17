@@ -53,6 +53,7 @@ class Watcher:
     def __init__(self, bind, since: datetime, last_reply_id: int, last_receipt_id: int = 0):
         self.bind, self.since, self.last_reply_id, self.last_receipt_id = bind, since, last_reply_id, last_receipt_id
         self.seen: dict[int, str] = {}
+        self.tie_id = 0  # with many changes stamped the same instant: the last id read at self.since
 
     @classmethod
     def start(cls, db: Session) -> "Watcher":
@@ -65,20 +66,27 @@ class Watcher:
 
     def changes(self) -> list[dict]:
         with Session(self.bind) as db:
+            # read on from (time, id), so more than a page of changes stamped the same instant is not read forever
             msgs = db.scalars(
                 select(Message).options(joinedload(Message.customer))
-                .where(Message.updated_at >= self.since).order_by(Message.updated_at, Message.id).limit(100)
+                .where((Message.updated_at > self.since) | ((Message.updated_at == self.since) & (Message.id > self.tie_id)))
+                .order_by(Message.updated_at, Message.id).limit(100)
             ).all()
             replies = db.scalars(
                 select(InboundMessage).options(joinedload(InboundMessage.customer))
                 .where(InboundMessage.id > self.last_reply_id).order_by(InboundMessage.id).limit(50)
             ).all()
             events = []
-            for m in msgs:  # timestamps can tie: ">=" plus remembering each message's last status
+            for m in msgs:  # remembering each message's last status: nothing is announced twice
                 if self.seen.get(m.id) != m.status:
                     self.seen[m.id] = m.status
                     events.append(_message_event(m))
-                self.since = max(self.since, m.updated_at)
+                if m.updated_at > self.since:
+                    self.since, self.tie_id = m.updated_at, m.id
+                else:
+                    self.tie_id = max(self.tie_id, m.id)
+            if len(self.seen) > 5000:  # a page left open for days
+                self.seen = dict(list(self.seen.items())[-1000:])
             for r in replies:
                 events.append(_reply_event(r))
                 self.last_reply_id = r.id

@@ -34,6 +34,7 @@ class TelegramChannel:
 
     def __init__(self, token: str, client: httpx.Client | None = None):
         self.base = f"{API}/bot{token}"
+        self._token = token
         self.client = client or httpx.Client(timeout=httpx.Timeout(40, connect=10))
         self._username: str | None = None
 
@@ -46,14 +47,17 @@ class TelegramChannel:
             resp = (self.client.post(f"{self.base}/{method}", data=data, files=files, **kw) if files
                     else self.client.post(f"{self.base}/{method}", json=data or {}, **kw))
         except httpx.HTTPError as e:
-            raise TelegramError(f"network error: {e}") from None
+            raise TelegramError(self._hide(f"network error: {e}")) from None
         try:
             body = resp.json()
         except ValueError:
-            raise TelegramError(f"HTTP {resp.status_code}: {resp.text[:200]}") from None
+            raise TelegramError(self._hide(f"HTTP {resp.status_code}: {resp.text[:200]}")) from None
         if not body.get("ok"):
             raise TelegramError(f"{body.get('error_code', resp.status_code)}: {body.get('description', 'unknown error')}")
         return body.get("result")
+
+    def _hide(self, text: str) -> str:
+        return text.replace(self._token, "<bot token>") if self._token else text
 
     def get_me(self) -> dict:
         return self.call("getMe")

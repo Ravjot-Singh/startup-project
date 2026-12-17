@@ -16,7 +16,7 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: PYTHON_VERSION
-        value: 3.11.10
+        value: 3.11.14 # latest 3.11 security release
       - key: APP_ENV
         value: production
       - key: TIMEZONE

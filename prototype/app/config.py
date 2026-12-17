@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import secrets
 from pathlib import Path
 
@@ -88,7 +89,7 @@ META_APP_SECRET = os.getenv("META_APP_SECRET", "")
 # real number.
 WAWEB_ENABLED = _bool("WAWEB_ENABLED", False)
 WAWEB_URL = os.getenv("WAWEB_URL", "http://127.0.0.1:8100").rstrip("/")
-# Start that program together with the app (on your computer). Online it runs as its own service.
+# Start that program together with the app (on your computer). It never runs online.
 WAWEB_AUTOSTART = _bool("WAWEB_AUTOSTART", not IS_PRODUCTION)
 # Where that program sends delivery receipts and replies back to (this app's address)
 APP_URL = os.getenv("APP_URL", "http://127.0.0.1:8000").rstrip("/")
@@ -178,7 +179,16 @@ def _derived_secret(purpose: str) -> str:
 # the same .env, so leaving it empty works on one computer; set it explicitly when they run apart (online).
 WAWEB_SECRET = os.getenv("WAWEB_SECRET", "").strip() or _derived_secret("waweb")
 # Telegram sends this back in a header on every webhook call, proving the call is really from Telegram
-TELEGRAM_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip() or _derived_secret("telegram")
+# (Telegram accepts only letters, digits, _ and -, up to 256: any other value, e.g. one a host generated, is
+# turned into such a string the same way every time.)
+def telegram_secret(raw: str) -> str:
+    raw = (raw or "").strip()
+    if raw and not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", raw):
+        return hashlib.sha256(raw.encode()).hexdigest()
+    return raw
+
+
+TELEGRAM_WEBHOOK_SECRET = telegram_secret(os.getenv("TELEGRAM_WEBHOOK_SECRET", "")) or _derived_secret("telegram")
 
 
 def meta_enabled() -> bool:
@@ -230,7 +240,7 @@ def production_problems() -> list[str]:
                         "(a login from a server's address is far more likely to get the number banned)")
     if TELEGRAM_BOT_TOKEN and TELEGRAM_MODE == "webhook":
         if len(os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()) < 24:
-            problems.append("TELEGRAM_WEBHOOK_SECRET must be a random string of 24+ characters (letters, digits, _ and -)")
+            problems.append("TELEGRAM_WEBHOOK_SECRET must be a random string of 24+ characters")
         if not APP_URL.startswith("https://"):
             problems.append("APP_URL must be the app's public https address, e.g. https://payment-reminders.onrender.com "
                             "(Telegram sends the bot's messages there)")
