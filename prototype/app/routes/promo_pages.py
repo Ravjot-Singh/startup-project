@@ -6,8 +6,9 @@ from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
-from app import catalogue, clock, leads, promotions, settings, storage, ui
+from app import catalogue, clock, leads, limits, promotions, settings, storage, ui
 from app.db import get_db
 from app.importers.outstanding import ImportError_
 from app.models import CONTENT_CATALOGUE, DRAFT, Campaign, Customer, Product, StoredFile
@@ -35,7 +36,7 @@ def view_file(fid: int, db: Session = Depends(get_db), user: str = Depends(requi
     f = db.get(StoredFile, fid)
     if f is None or f.kind not in VIEWABLE_KINDS:
         _404()
-    return Response(f.data, media_type=f.content_type, headers={"Content-Disposition": f'inline; filename="{f.filename}"'})
+    return Response(f.data, media_type=f.content_type, headers={"Content-Disposition": limits.content_disposition(f.filename)})
 
 
 # ---------- the Promotions hub ----------
@@ -73,9 +74,12 @@ async def create_promotion(request: Request, db: Session = Depends(get_db), user
     form = await request.form()
     values = {k: v for k, v in form.items() if isinstance(v, str) and k != "csrf_token"}
     upload = form.get("image")
-    image = (upload.filename, await upload.read()) if hasattr(upload, "read") and upload.filename else None
-    to_int = lambda v: int(v) if str(v or "").isdigit() else None  # noqa: E731
+    to_int = lambda v: int(v) if str(v or "").isdigit() and len(str(v)) < 10 else None  # noqa: E731
     try:
+        try:
+            image = (upload.filename, await limits.read_upload(upload, limits.PHOTO_BYTES)) if hasattr(upload, "read") and upload.filename else None
+        except limits.TooLarge as e:
+            raise promotions.PromotionError(str(e)) from None
         c = promotions.create(
             db, values.get("name", ""), values.get("content", ""), values.get("message_line", ""), values.get("audience", ""),
             values.get("area", ""), values.get("salesman", ""), values.get("tag", ""),
@@ -166,11 +170,11 @@ def products_page(request: Request, db: Session = Depends(get_db), user: str = D
 
 async def _save_product_form(request: Request, db: Session, product: Product, name: str, category: str, unit: str,
                              price: str, photo: UploadFile | None):
-    data = (photo.filename, await photo.read()) if photo is not None and photo.filename else None
     try:
-        catalogue.save_product(db, product, name, category, unit, price, data)
+        data = (photo.filename, await limits.read_upload(photo, limits.PHOTO_BYTES)) if photo is not None and photo.filename else None
+        await run_in_threadpool(catalogue.save_product, db, product, name, category, unit, price, data)
         flash(request, f"Saved {product.name}.")
-    except storage.StorageError as e:
+    except (storage.StorageError, limits.TooLarge) as e:
         db.rollback()
         flash(request, str(e), "error")
     return redirect("/products")
@@ -224,7 +228,7 @@ def build_catalogue(request: Request, db: Session = Depends(get_db), user: str =
 async def upload_catalogue(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db),
                            user: str = Depends(require_login)):
     try:
-        f = catalogue.add_catalogue(db, file.filename or "catalogue.pdf", await file.read())
+        f = catalogue.add_catalogue(db, file.filename or "catalogue.pdf", await file.read(storage.MAX_BYTES + 1))
         flash(request, f"Added {f.filename}. Reorder invites now send it.")
     except storage.StorageError as e:
         db.rollback()
@@ -287,8 +291,9 @@ async def import_leads(request: Request, file: UploadFile = File(...), consent_s
         error = "Please upload an Excel (.xls / .xlsx) or CSV file"
     else:
         try:
-            result = leads.import_leads(db, file.filename, await file.read(), consent_source)
-        except ImportError_ as e:
+            data = await limits.read_upload(file, limits.SHEET_BYTES)
+            result = await run_in_threadpool(leads.import_leads, db, file.filename, data, consent_source)
+        except (ImportError_, limits.TooLarge) as e:
             db.rollback()
             error = str(e)
     rows = db.scalars(select(Customer).where(Customer.is_lead.is_(True)).order_by(Customer.name)).all()

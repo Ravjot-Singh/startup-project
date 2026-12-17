@@ -22,7 +22,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app import business, channels, clock, config, entry, paylinks, payments, settings, ui
+from app import business, channels, clock, config, entry, limits, paylinks, payments, settings, storage, ui
 from app.db import get_db
 from app.models import (
     OPENING,
@@ -361,10 +361,17 @@ async def bill_new(cid: int, request: Request, invoice_no: str = Form(""), invoi
     try:
         if on is None or due is None:
             raise entry.EntryError("Enter the bill date and the due date.")
+        low, high = limits.date_window(clock.today())
+        if not (low <= on <= high and low <= due <= high):
+            raise entry.EntryError(f"Bill and due dates must be within {limits.BILL_DATE_YEARS} years of today.")
         upload = None
         if pdf is not None and pdf.filename:
-            upload = (pdf.filename, await pdf.read())
-        inv = entry.add_bill(db, c, invoice_no, on, due, payments.parse_money(amount), upload)
+            upload = (pdf.filename, await pdf.read(storage.MAX_BYTES + 1))
+        try:
+            money = payments.parse_money(amount)
+        except payments.PaymentError as e:
+            raise entry.EntryError(str(e)) from None
+        inv = entry.add_bill(db, c, invoice_no, on, due, money, upload)
     except entry.EntryError as e:
         return customer_page(request, db, c, "bill_new", error=str(e), values=values, status_code=400)
     if send_now:

@@ -22,9 +22,11 @@ from decimal import Decimal, InvalidOperation
 
 from openpyxl import load_workbook
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app import clock
+from app.limits import MAX_COLS, MAX_ROWS
 from app.models import (
     BATCH_BILLS,
     BATCH_CUSTOMERS,
@@ -46,7 +48,7 @@ from app.models import (
     Receipt,
     fiscal_year_of,
 )
-from app.payments import FULLY_PAID, apply_busy_paid, outstanding, record_fully_paid
+from app.payments import FULLY_PAID, MAX_MONEY, apply_busy_paid, outstanding, record_fully_paid
 from app.reminders.engine import queue_new_bills
 
 COLUMN_ALIASES: dict[str, list[str]] = {
@@ -143,7 +145,7 @@ def parse_date(value) -> date | None:
         return value.date()
     if isinstance(value, date):
         return value
-    text = str(value).strip()
+    text = str(value).strip()[:40]
     for fmt in DATE_FORMATS:
         try:
             return datetime.strptime(text, fmt).date()
@@ -157,7 +159,10 @@ def parse_amount(value) -> Decimal | None:
     if value is None or value == "":
         return None
     if isinstance(value, (int, float, Decimal)):
-        return Decimal(str(value)).quantize(Decimal("0.01"))
+        number = Decimal(str(value))
+        if not number.is_finite() or abs(number) > MAX_MONEY:
+            raise ImportError_(f"unrecognised amount '{value}'")
+        return number.quantize(Decimal("0.01"))
     text = str(value).strip()
     sign = -1 if re.search(r"(?i)cr\.?$", text) else 1
     text = re.sub(r"(?i)(rs\.?|inr|₹|,|\s|dr\.?$|cr\.?$)", "", text)
@@ -166,9 +171,12 @@ def parse_amount(value) -> Decimal | None:
     if text in ("", "-"):
         return None
     try:
-        return (sign * Decimal(text)).quantize(Decimal("0.01"))
+        number = sign * Decimal(text)
     except InvalidOperation:
-        raise ImportError_(f"unrecognised amount '{value}'")
+        raise ImportError_(f"unrecognised amount '{str(value)[:40]}'") from None
+    if not number.is_finite() or abs(number) > MAX_MONEY:
+        raise ImportError_(f"unrecognised amount '{str(value)[:40]}'")
+    return number.quantize(Decimal("0.01"))
 
 
 def normalize_phone(value) -> str | None:
@@ -199,10 +207,22 @@ def _cell_text(v) -> str:
 # ---------- file reading ----------
 
 def _raw_rows(filename: str, content: bytes) -> list[list]:
+    """The first sheet's rows, at most MAX_ROWS of MAX_COLS cells (a file can claim a million rows)."""
     name = filename.lower()
     if name.endswith((".xlsx", ".xlsm")):
-        wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-        return [list(r) for r in wb.active.iter_rows(values_only=True)]
+        try:
+            wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+            rows = []
+            for r in wb.active.iter_rows(values_only=True, max_col=MAX_COLS):
+                if len(rows) >= MAX_ROWS:
+                    raise ImportError_(f"This file has more than {MAX_ROWS:,} rows. Export a shorter report.")
+                rows.append(list(r))
+            return rows
+        except ImportError_:
+            raise
+        except Exception:  # noqa: BLE001 - not a real Excel file (renamed, damaged)
+            raise ImportError_("Could not read this Excel file. Open it in Excel, save it again as .xlsx or CSV, "
+                               "and upload that.") from None
     if name.endswith(".xls"):
         import xlrd
 
@@ -214,10 +234,12 @@ def _raw_rows(filename: str, content: bytes) -> list[list]:
                 "then upload that."
             )
         sheet = book.sheet_by_index(0)
+        if sheet.nrows > MAX_ROWS:
+            raise ImportError_(f"This file has more than {MAX_ROWS:,} rows. Export a shorter report.")
         rows = []
         for r in range(sheet.nrows):
             row = []
-            for c in range(sheet.ncols):
+            for c in range(min(sheet.ncols, MAX_COLS)):
                 cell = sheet.cell(r, c)
                 if cell.ctype == xlrd.XL_CELL_DATE:
                     row.append(xlrd.xldate_as_datetime(cell.value, book.datemode))
@@ -228,7 +250,15 @@ def _raw_rows(filename: str, content: bytes) -> list[list]:
             rows.append(row)
         return rows
     text = content.decode("utf-8-sig", errors="replace")
-    return [list(r) for r in csv.reader(io.StringIO(text))]
+    rows = []
+    try:
+        for r in csv.reader(io.StringIO(text)):
+            if len(rows) >= MAX_ROWS:
+                raise ImportError_(f"This file has more than {MAX_ROWS:,} rows. Export a shorter report.")
+            rows.append(r[:MAX_COLS])
+    except csv.Error as e:
+        raise ImportError_(f"Could not read this CSV file ({e}). Export it again from Busy or Excel.") from None
+    return rows
 
 
 def read_table(filename: str, content: bytes, required: tuple[str, ...]) -> tuple[list[str], list[dict], dict[str, str], int]:
@@ -246,7 +276,14 @@ def read_table(filename: str, content: bytes, required: tuple[str, ...]) -> tupl
             f"(first row: {[_cell_text(c) for c in first if _cell_text(c)]}). "
             "Check that you exported the right report, or add the header to COLUMN_ALIASES."
         )
-    headers = list(raw[best_idx])
+    # blank or repeated headers get their own names, so no column hides another
+    headers, seen = [], set()
+    for i, h in enumerate(raw[best_idx]):
+        key = h if _cell_text(h) else f"column {i + 1}"
+        while key in seen:
+            key = f"{key} (2)"
+        seen.add(key)
+        headers.append(key)
     rows = []
     for r in raw[best_idx + 1 :]:
         if any(_cell_text(c) for c in r):
@@ -294,7 +331,7 @@ def _apply_customer_fields(customer: Customer, row: dict, get, phone_conflicts: 
         if v:
             setattr(customer, fld, v)
     days = _cell_text(get(row, "credit_days"))
-    if days.isdigit():
+    if days.isdigit() and int(days) <= 365:
         customer.credit_days = int(days)
 
 
@@ -314,16 +351,24 @@ def import_customers(db: Session, filename: str, content: bytes) -> ImportResult
         if not name or _is_total_label(name):
             continue
         code = _cell_text(get(row, "customer_code")) or None
-        customer = _find_customer(db, code, name)
-        if customer is None:
-            customer = Customer(name=name, code=code)
-            db.add(customer)
-        elif code and not customer.code:
-            customer.code = code
-        _apply_customer_fields(customer, row, get, conflicts)
+        if len(name) > 200 or len(code or "") > 50:
+            errors.append(f"Row {line_no}: the name or code is too long (200 and 50 letters at most)")
+            continue
+        try:
+            with db.begin_nested():
+                customer = _find_customer(db, code, name)
+                if customer is None:
+                    customer = Customer(name=name, code=code)
+                    db.add(customer)
+                elif code and not customer.code:
+                    customer.code = code
+                _apply_customer_fields(customer, row, get, conflicts)
+                db.flush()
+        except SQLAlchemyError as e:  # e.g. a code another customer already has
+            errors.append(f"Row {line_no}: {name}: couldn't be saved ({type(e).__name__})")
+            continue
         if get(row, "phone") not in (None, "") and not normalize_phone(get(row, "phone")):
-            errors.append(f"Row {line_no}: {name}: '{_cell_text(get(row, 'phone'))}' is not a valid mobile number")
-        db.flush()
+            errors.append(f"Row {line_no}: {name}: '{_cell_text(get(row, 'phone'))[:40]}' is not a valid mobile number")
         batch.rows_ok += 1
     batch.rows_failed = len(errors)
     batch.errors = "\n".join(errors) if errors else None
@@ -396,6 +441,8 @@ def import_outstanding(
         try:
             if not name:
                 raise ImportError_("no party name for this bill")
+            if len(invoice_no) > 50 or len(name) > 200:
+                raise ImportError_("the bill number or party name is too long (50 and 200 letters at most)")
             code = _cell_text(get(row, "customer_code")) or None
             inv_date = parse_date(get(row, "invoice_date"))
             amount = parse_amount(get(row, "amount"))
@@ -453,6 +500,9 @@ def import_outstanding(
         except (ImportError_, ValueError) as e:
             batch.rows_failed += 1
             errors.append(f"Row {line_no}: {e}")
+        except SQLAlchemyError as e:  # the savepoint was rolled back: only this row is lost
+            batch.rows_failed += 1
+            errors.append(f"Row {line_no}: couldn't be saved ({type(e).__name__})")
 
     if full_outstanding_report and batch.rows_ok > 0:
         db.flush()

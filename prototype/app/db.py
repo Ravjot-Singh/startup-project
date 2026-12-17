@@ -21,6 +21,10 @@ def make_engine(url: str):
 
 
 engine = make_engine(config.DATABASE_URL)
+
+from app import limits  # noqa: E402
+
+limits.install()  # over-long text is cut to its column's size before saving (Postgres would refuse it)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

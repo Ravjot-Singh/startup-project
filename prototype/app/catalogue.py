@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import business, clock, config, settings, storage, ui
+from app.limits import MAX_PIXELS
 from app.models import Campaign, Product, StoredFile
 
 CATALOGUE = "catalogue"
@@ -33,10 +34,13 @@ def _latin1(text: str) -> str:
 def save_photo(db: Session, filename: str, data: bytes, kind: str = PRODUCT_PHOTO) -> StoredFile:
     """Store a photo as a JPEG no larger than PHOTO_MAX_PX (WhatsApp accepts JPEG/PNG images up to 5 MB)."""
     try:
-        img = Image.open(io.BytesIO(data))
+        img = Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"])
+        width, height = img.size  # read from the header: nothing big is decoded yet
+        if width * height > MAX_PIXELS:
+            raise storage.StorageError(f"{filename} is too big ({width}×{height}). Use a photo under 40 megapixels.")
         img.load()
-    except (UnidentifiedImageError, OSError):
-        raise storage.StorageError(f"{filename} is not a photo (use JPG or PNG)") from None
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise storage.StorageError(f"{filename} is not a photo (use JPG, PNG or WebP)") from None
     img = img.convert("RGB")
     img.thumbnail((PHOTO_MAX_PX, PHOTO_MAX_PX))
     out = io.BytesIO()
@@ -166,12 +170,12 @@ def save_product(db: Session, product: Product, name: str, category: str, unit: 
                  photo: tuple[str, bytes] | None = None) -> Product:
     if not name.strip():
         raise storage.StorageError("Give the product a name")
+    from app.payments import PaymentError, parse_money
+
     try:
-        value = Decimal(price.replace(",", "").replace("₹", "").strip()) if price.strip() else None
-    except ArithmeticError:
-        raise storage.StorageError(f"“{price}” is not a price") from None
-    if value is not None and value < 0:
-        raise storage.StorageError("The price can't be negative")
+        value = parse_money(price)
+    except PaymentError as e:
+        raise storage.StorageError(str(e).replace("amount", "price")) from None
     product.name, product.category = name.strip()[:200], (category.strip() or None)
     product.unit, product.price = (unit.strip() or None), value
     if photo and photo[1]:

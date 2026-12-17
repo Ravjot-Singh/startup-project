@@ -42,18 +42,25 @@ class PaymentError(ValueError):
     """A payment the owner entered doesn't add up; the message is shown to them as-is."""
 
 
+MAX_MONEY = Decimal("9999999999.99")  # the most the amount columns hold (₹9,99,99,99,999.99)
+
+
 def parse_money(text: str | None) -> Decimal | None:
-    """'12,500', '₹ 1500.5' -> Decimal; blank -> None; nonsense -> PaymentError."""
-    cleaned = (text or "").replace(",", "").replace("₹", "").strip()
+    """'12,500', '₹ 1500.5' -> Decimal; blank -> None; nonsense, NaN, infinity or a huge number -> PaymentError."""
+    cleaned = str(text or "").replace(",", "").replace("₹", "").strip()
     if not cleaned:
         return None
     try:
-        value = Decimal(cleaned).quantize(CENT)
+        raw = Decimal(cleaned)
     except InvalidOperation:
-        raise PaymentError(f"“{text}” is not an amount") from None
-    if value < 0:
+        raise PaymentError(f"“{str(text)[:40]}” is not an amount") from None
+    if not raw.is_finite():
+        raise PaymentError(f"“{str(text)[:40]}” is not an amount")
+    if raw < 0:
         raise PaymentError("Amounts can't be negative")
-    return value
+    if raw > MAX_MONEY:
+        raise PaymentError("That amount is far too big. Check it.")
+    return raw.quantize(CENT)
 
 
 # ---------- reading balances ----------

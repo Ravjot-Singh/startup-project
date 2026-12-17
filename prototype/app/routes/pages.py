@@ -17,7 +17,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 
-from app import bills, business, catalogue, channels, clock, config, login_guard, payments, settings, ui
+from starlette.concurrency import run_in_threadpool
+
+from app import bills, business, catalogue, channels, clock, config, limits, login_guard, payments, settings, ui
 from app.dashboard import build_today, sending_status
 from app.db import get_db
 from app.importers.outstanding import ImportError_, import_customers, import_outstanding, normalize_phone
@@ -239,7 +241,7 @@ def customer_edit(
     cid: int,
     request: Request,
     phone: str = Form(""),
-    credit_days: int = Form(15),
+    credit_days: str = Form("15"),
     area: str = Form(""),
     salesman: str = Form(""),
     whatsapp_opt_in: bool = Form(False),
@@ -251,6 +253,11 @@ def customer_edit(
     user: str = Depends(require_login),
 ):
     c = db.get(Customer, cid) or _404()
+    days = int(credit_days) if credit_days.strip().isdigit() else -1
+    if not 0 <= days <= 365:
+        return redirect(f"/customers/{cid}/details?error=" + quote_plus("Credit days must be between 0 and 365"))
+    if len(area) > 100 or len(salesman) > 100:
+        return redirect(f"/customers/{cid}/details?error=" + quote_plus("Keep the area and salesman under 100 letters"))
     if marketing_opt_in and not c.marketing_opt_in:
         if not consent_source.strip():
             return redirect(f"/customers/{cid}/details?error=" + quote_plus("Say how they agreed to offers (e.g. asked in person on 18 Nov)"))
@@ -268,7 +275,7 @@ def customer_edit(
         c.phone = normalized
     else:
         c.phone = None
-    c.credit_days, c.area, c.salesman = credit_days, area or None, salesman or None
+    c.credit_days, c.area, c.salesman = days, area.strip() or None, salesman.strip() or None
     c.whatsapp_opt_in, c.reminders_paused = whatsapp_opt_in, reminders_paused
     db.commit()
     flash(request, "Saved.")
@@ -416,7 +423,7 @@ def toggle_customer_pause(cid: int, request: Request, db: Session = Depends(get_
 def bill_pdf_view(iid: int, db: Session = Depends(get_db), user: str = Depends(require_login)):
     inv = db.get(Invoice, iid) or _404()
     pdf = bills.bill_pdf(db, inv)
-    return Response(pdf.data, media_type=bills.PDF_MIME, headers={"Content-Disposition": f'inline; filename="{pdf.filename}"'})
+    return Response(pdf.data, media_type=bills.PDF_MIME, headers={"Content-Disposition": limits.content_disposition(pdf.filename)})
 
 
 @router.post("/invoices/{iid}/send")
@@ -494,9 +501,9 @@ def messages_replies(request: Request, db: Session = Depends(get_db), user: str 
 
 
 @router.get("/messages/sent", response_class=HTMLResponse)
-def messages_sent(request: Request, channel: str = "", status: str = "", page: int = 1,
+def messages_sent(request: Request, channel: str = "", status: str = "", page: str = "1",
                   db: Session = Depends(get_db), user: str = Depends(require_login)):
-    page = max(page, 1)
+    page = limits.clamp_page(int(page) if page.isdigit() and len(page) < 7 else 1)
     q = _sent_query(channel, status)
     total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
     logs = db.scalars(q.order_by(Message.id.desc()).offset((page - 1) * SENT_PAGE_SIZE).limit(SENT_PAGE_SIZE)).all()
@@ -687,7 +694,7 @@ def save_followups(request: Request, send_thank_you: bool = Form(False), send_re
 async def upload_catalogue(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db),
                            user: str = Depends(require_login)):
     try:
-        catalogue.add_catalogue(db, file.filename or "catalogue.pdf", await file.read())
+        catalogue.add_catalogue(db, file.filename or "catalogue.pdf", await file.read(storage.MAX_BYTES + 1))
     except storage.StorageError as e:
         db.rollback()
         flash(request, str(e), "error")
@@ -710,7 +717,7 @@ def remove_catalogue(request: Request, db: Session = Depends(get_db), user: str 
 @router.get("/catalogue.pdf")
 def view_catalogue(db: Session = Depends(get_db), user: str = Depends(require_login)):
     f = followups.current_catalogue(db) or _404()
-    return Response(f.data, media_type=f.content_type, headers={"Content-Disposition": f'inline; filename="{f.filename}"'})
+    return Response(f.data, media_type=f.content_type, headers={"Content-Disposition": limits.content_disposition(f.filename)})
 
 
 @router.post("/settings/link-receipts")
@@ -926,8 +933,10 @@ async def _run_import(request: Request, db: Session, file: UploadFile, fn, kind:
         error = "Please upload an Excel (.xls / .xlsx) or CSV file"
     else:
         try:
-            result = fn(db, file.filename, await file.read(), **kwargs)
-        except ImportError_ as e:
+            data = await limits.read_upload(file, limits.SHEET_BYTES)
+            # read and saved in a worker thread: the app keeps answering other pages meanwhile
+            result = await run_in_threadpool(fn, db, file.filename, data, **kwargs)
+        except (ImportError_, limits.TooLarge) as e:
             db.rollback()
             error = str(e)
     return render(request, "import.html", _import_ctx(db) | {"result": result, "error": error, "kind": kind, "pdfs": None})
@@ -1014,6 +1023,7 @@ MAX_PDF_FILES = 200
 @router.post("/import/bill-pdfs", response_class=HTMLResponse)
 async def import_bill_pdfs(request: Request, files: list[UploadFile] = File(...), db: Session = Depends(get_db),
                            user: str = Depends(require_login)):
-    uploads = [(f.filename or "file", await f.read()) for f in files[:MAX_PDF_FILES] if f.filename]
-    result = bills.attach_busy_pdfs(db, uploads)
+    # each read up to just over the size a stored file may have, so a too-big one is reported, not read whole
+    uploads = [(f.filename or "file", await f.read(storage.MAX_BYTES + 1)) for f in files[:MAX_PDF_FILES] if f.filename]
+    result = await run_in_threadpool(bills.attach_busy_pdfs, db, uploads)
     return render(request, "import.html", _import_ctx(db) | {"result": None, "error": None, "kind": None, "pdfs": result})

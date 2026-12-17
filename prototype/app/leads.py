@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app import clock
@@ -72,7 +73,7 @@ class LeadImportResult:
 def import_leads(db: Session, filename: str, content: bytes, consent_source: str) -> LeadImportResult:
     """CSV/Excel with Name and Mobile columns (Area, Tags and a per-row Consent column are optional)."""
     _, rows, cmap, header_line = read_table(filename, content, ("customer_name", "phone"))
-    headers = {h.strip().lower(): h for r in rows if r for h in r}
+    headers = {str(h).strip().lower(): h for r in rows if r for h in r}
     tags_col = next((headers[c] for c in TAGS_COLUMNS if c in headers), None)
     consent_col = next((headers[c] for c in CONSENT_COLUMNS if c in headers), None)
     if not consent_col and not (consent_source or "").strip():
@@ -84,13 +85,16 @@ def import_leads(db: Session, filename: str, content: bytes, consent_source: str
             continue
         try:
             consent = _cell_text(row.get(consent_col)) if consent_col else ""
-            _, created = add_or_update(
-                db, clean_name(get(row, "customer_name")), _cell_text(get(row, "phone")), consent or consent_source,
-                area=_cell_text(get(row, "area")), tags=_cell_text(row.get(tags_col)) if tags_col else "",
-            )
+            with db.begin_nested():
+                _, created = add_or_update(
+                    db, clean_name(get(row, "customer_name")), _cell_text(get(row, "phone")), consent or consent_source,
+                    area=_cell_text(get(row, "area")), tags=_cell_text(row.get(tags_col)) if tags_col else "",
+                )
             result.added += created
             result.updated += not created
         except LeadError as e:
             result.errors.append(f"Row {line_no}: {e}")
+        except SQLAlchemyError as e:
+            result.errors.append(f"Row {line_no}: couldn't be saved ({type(e).__name__})")
     db.commit()
     return result
