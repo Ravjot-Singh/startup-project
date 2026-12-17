@@ -1,11 +1,14 @@
 """Payment reminders: who gets what, and the outbox that sends it.
 
 Automatic reminders (the schedule)
-  * Each schedule step (ReminderRule) fires once per bill when the bill reaches that many days from
-    its due date. If the app missed that day (server asleep, report uploaded late), the step still
-    fires within GRACE_DAYS. ReminderStep remembers which (bill, step) pairs are done.
-  * One message per customer covers all their unpaid bills. Its tone follows the OLDEST unpaid bill,
-    and a customer gets at most one automatic reminder a day.
+  * Settings -> Reminder schedule picks what the steps count from: the bill date (default: after 4 days,
+    then every 2 days twice, then every day until paid) or the due date. Each has its own list of steps.
+  * Each schedule step (ReminderRule) fires once per bill when the bill reaches that many days, and a
+    repeating step again every repeat_days until the bill is paid. If the app missed that day (server
+    asleep, report uploaded late), the step still fires within GRACE_DAYS; earlier missed steps are not
+    sent all at once. ReminderStep remembers which (bill, step, repeat) are done.
+  * One message per customer covers all their unpaid bills. Its tone follows the OLDEST unpaid bill, but
+    never says "overdue" before a bill is (fit_tone), and a customer gets at most one automatic reminder a day.
 
 Every message (automatic, one-off "remind me on ...", or "send now") is a row in the outbox (Message).
 It is written when it is sent, so it always quotes the latest balance; if nothing is owed any more by
@@ -32,6 +35,9 @@ from app.models import (
     KIND_REMINDER,
     KIND_REORDER,
     KIND_THANKS,
+    BASES,
+    BASIS_BILL,
+    BASIS_DUE,
     MSG_SENDING,
     OPENING,
     PAID,
@@ -131,27 +137,78 @@ def message_content(customer: Customer, invoices: list[Invoice], today: date,
     return Content(invoices=unpaid, focus=focus, focus_amount=focus_amount, total=total, params=params)
 
 
+def schedule_basis(db: Session) -> str:
+    """What the schedule counts from: BASIS_BILL (the bill date) or BASIS_DUE (the due date)."""
+    value = settings.get(db, "reminder_basis")
+    return value if value in BASES else BASIS_DUE
+
+
 def has_own_schedule(db: Session, customer: Customer) -> bool:
-    """A customer with any schedule steps of their own (even all switched off) uses only those."""
+    """A customer with any steps of their own in the list in use (even all switched off) uses only those."""
     return customer.id is not None and db.scalar(
-        select(ReminderRule.id).where(ReminderRule.customer_id == customer.id).limit(1)) is not None
+        select(ReminderRule.id).where(ReminderRule.customer_id == customer.id,
+                                      ReminderRule.basis == schedule_basis(db)).limit(1)) is not None
 
 
 def active_rules(db: Session, customer: Customer | None = None) -> list[ReminderRule]:
     """The switched-on schedule steps: the customer's own if they have any, else the ones in Settings."""
     own = customer is not None and has_own_schedule(db, customer)
     owner = ReminderRule.customer_id == customer.id if own else ReminderRule.customer_id.is_(None)
-    return list(db.scalars(select(ReminderRule).where(ReminderRule.is_active, owner).order_by(ReminderRule.offset_days)).all())
+    return list(db.scalars(select(ReminderRule).where(ReminderRule.is_active, owner, ReminderRule.basis == schedule_basis(db))
+                           .order_by(ReminderRule.offset_days)).all())
 
 
 def _rules_by_customer(db: Session) -> tuple[list[ReminderRule], dict[int, list[ReminderRule]]]:
-    """All switched-on steps at once: (the steps in Settings, {customer id: their own steps})."""
+    """All switched-on steps of the list in use at once: (the steps in Settings, {customer id: their own steps})."""
+    basis = schedule_basis(db)
     everyone: list[ReminderRule] = []
     own: dict[int, list[ReminderRule]] = {cid: [] for cid in db.scalars(
-        select(ReminderRule.customer_id).where(ReminderRule.customer_id.is_not(None)).distinct())}
-    for r in db.scalars(select(ReminderRule).where(ReminderRule.is_active).order_by(ReminderRule.offset_days)):
+        select(ReminderRule.customer_id).where(ReminderRule.customer_id.is_not(None), ReminderRule.basis == basis).distinct())}
+    for r in db.scalars(select(ReminderRule).where(ReminderRule.is_active, ReminderRule.basis == basis)
+                        .order_by(ReminderRule.offset_days)):
         (everyone if r.customer_id is None else own[r.customer_id]).append(r)
     return everyone, own
+
+
+def step_age(inv: Invoice, rule: ReminderRule, today: date) -> int:
+    """How far the bill is along the step's count: days since the bill date, or days past the due date."""
+    return (today - inv.invoice_date).days if rule.basis == BASIS_BILL else inv.days_overdue(today)
+
+
+def _start(inv: Invoice, rule: ReminderRule) -> date:
+    return (inv.invoice_date if rule.basis == BASIS_BILL else inv.due_date) + timedelta(days=rule.offset_days)
+
+
+def due_occurrence(inv: Invoice, rule: ReminderRule, today: date) -> int | None:
+    """Which repeat of the step is due for this bill today (0 = its first day), or None. A day missed by
+    up to GRACE_DAYS still counts; older ones are let go."""
+    late = step_age(inv, rule, today) - rule.offset_days
+    if late < 0:
+        return None
+    k = late // rule.repeat_days if rule.repeat_days else 0
+    return k if late - k * (rule.repeat_days or 0) < GRACE_DAYS else None
+
+
+def next_occurrence(inv: Invoice, rule: ReminderRule, today: date, done: set) -> tuple[date, int] | None:
+    """The next day (today or later) this step reminds about this bill and which repeat that is, or None."""
+    k = due_occurrence(inv, rule, today)
+    if k is not None and (inv.id, rule.id, k) not in done:
+        return today, k
+    late = step_age(inv, rule, today) - rule.offset_days
+    if late < 0:
+        k = 0
+    elif not rule.repeat_days:
+        return None
+    else:
+        k = late // rule.repeat_days + 1
+    return _start(inv, rule) + timedelta(days=k * (rule.repeat_days or 0)), k
+
+
+def _done_steps(db: Session, invoice_ids: list[int]) -> set[tuple[int, int, int]]:
+    if not invoice_ids:
+        return set()
+    return set(db.execute(select(ReminderStep.invoice_id, ReminderStep.rule_id, ReminderStep.occurrence)
+                          .where(ReminderStep.invoice_id.in_(invoice_ids))).all())
 
 
 def send_hour(db: Session, customer: Customer) -> int:
@@ -159,16 +216,27 @@ def send_hour(db: Session, customer: Customer) -> int:
     return customer.send_hour if customer.send_hour is not None else settings.get_int(db, "reminder_run_hour")
 
 
+OVERDUE_TONES = ("payment_overdue", "payment_overdue_firm", "payment_final_notice")
+
+
+def fit_tone(template: str, days_overdue: int) -> str:
+    """Keep the wording true: no 'overdue' before the bill is due, no 'due on' once it is overdue."""
+    if days_overdue < 0:
+        return "payment_reminder_upcoming" if template in OVERDUE_TONES or template == "payment_due_today" else template
+    if days_overdue == 0:
+        return "payment_due_today" if template in OVERDUE_TONES or template == "payment_reminder_upcoming" else template
+    return "payment_overdue" if template in ("payment_reminder_upcoming", "payment_due_today") else template
+
+
 def tone_template(rules: list[ReminderRule], invoices: list[Invoice], today: date) -> tuple[ReminderRule | None, str]:
-    """The step whose tone fits the customer's OLDEST unpaid bill, and its template."""
-    worst = max(i.days_overdue(today) for i in invoices)
+    """The step whose tone fits the customer's OLDEST unpaid bill, and its template (kept true by fit_tone)."""
+    overdue = max(i.days_overdue(today) for i in invoices)
+    if not rules:
+        return None, next(t for limit, t in FALLBACK_TEMPLATES if overdue >= limit)
+    worst = max(step_age(i, rules[0], today) for i in invoices)
     reached = [r for r in rules if r.offset_days <= worst]
-    if reached:
-        r = reached[-1]
-        return r, r.template_name
-    if rules:  # nothing reached yet (bills not due): the gentlest step
-        return rules[0], rules[0].template_name
-    return None, next(t for limit, t in FALLBACK_TEMPLATES if worst >= limit)
+    r = reached[-1] if reached else rules[0]  # nothing reached yet: the gentlest step
+    return r, fit_tone(r.template_name, overdue)
 
 
 def skip_reason(db: Session, customer: Customer, today: date, kind: str = KIND_REMINDER) -> str | None:
@@ -213,8 +281,9 @@ class PlannedReminder:
     """A customer with schedule steps due today, and what the reminder would say."""
 
     customer: Customer
-    rule: ReminderRule  # the tone
-    steps: list[tuple[Invoice, ReminderRule]]
+    rule: ReminderRule  # the step whose tone it has
+    template: str       # that tone, kept true to the bills (fit_tone)
+    steps: list[tuple[Invoice, ReminderRule, int]]  # (bill, step, which repeat)
     content: Content
     skip_reason: str | None = None
     existing: Message | None = None  # today's automatic reminder, if one was already made
@@ -234,23 +303,20 @@ def plan_reminders(db: Session, today: date) -> list[PlannedReminder]:
     if not everyone and not any(own.values()):
         return []
     by_customer = unpaid_by_customer(db)
-    bill_ids = [i.id for invs in by_customer.values() for i in invs]
-    done = set(db.execute(select(ReminderStep.invoice_id, ReminderStep.rule_id).where(ReminderStep.invoice_id.in_(bill_ids))).all()) if bill_ids else set()
+    done = _done_steps(db, [i.id for invs in by_customer.values() for i in invs])
 
     plan = []
     for cid in sorted(by_customer):
         invoices = by_customer[cid]
         rules = own.get(cid, everyone)
-        steps = [
-            (inv, r) for inv in invoices for r in rules
-            if 0 <= inv.days_overdue(today) - r.offset_days < GRACE_DAYS and (inv.id, r.id) not in done
-        ]
+        steps = [(inv, r, k) for inv in invoices for r in rules
+                 if (k := due_occurrence(inv, r, today)) is not None and (inv.id, r.id, k) not in done]
         if not steps:
             continue
         customer = invoices[0].customer
-        rule, _ = tone_template(rules, invoices, today)
+        rule, template = tone_template(rules, invoices, today)
         plan.append(PlannedReminder(
-            customer=customer, rule=rule, steps=steps, content=message_content(customer, invoices, today),
+            customer=customer, rule=rule, template=template, steps=steps, content=message_content(customer, invoices, today),
             skip_reason=skip_reason(db, customer, today),
             existing=db.scalar(select(Message).where(Message.idempotency_key == auto_key(cid, today))),
         ))
@@ -269,8 +335,8 @@ def enqueue_due_reminders(db: Session, now: datetime, summary: RunSummary | None
             # Already made by today's run (a bill that came in since waits for tomorrow), or the owner changed
             # this planned reminder beforehand: then it has no steps yet, and these are covered by it
             if not db.scalar(select(ReminderStep.id).where(ReminderStep.message_id == p.existing.id).limit(1)):
-                for inv, rule in p.steps:
-                    db.add(ReminderStep(invoice_id=inv.id, rule_id=rule.id, message_id=p.existing.id))
+                for inv, rule, k in p.steps:
+                    db.add(ReminderStep(invoice_id=inv.id, rule_id=rule.id, occurrence=k, message_id=p.existing.id))
             if summary:
                 summary.already_done += 1
             continue
@@ -282,12 +348,12 @@ def enqueue_due_reminders(db: Session, now: datetime, summary: RunSummary | None
                 summary.skipped += 1
                 summary.details.append(f"Skipped {p.customer.display_name}: {p.skip_reason}")
             continue
-        msg = Message(customer=p.customer, kind=KIND_REMINDER, rule=p.rule, template_name=p.rule.template_name,
+        msg = Message(customer=p.customer, kind=KIND_REMINDER, rule=p.rule, template_name=p.template,
                       run_date=today, scheduled_for=now, status=QUEUED, idempotency_key=auto_key(p.customer.id, today))
         db.add(msg)
         db.flush()
-        for inv, rule in p.steps:
-            db.add(ReminderStep(invoice_id=inv.id, rule_id=rule.id, message_id=msg.id))
+        for inv, rule, k in p.steps:
+            db.add(ReminderStep(invoice_id=inv.id, rule_id=rule.id, occurrence=k, message_id=msg.id))
         created.append(msg)
     db.commit()
     return created
@@ -600,6 +666,7 @@ class NextReminder:
     day: date
     at: datetime
     rule: ReminderRule
+    template: str
     content: Content
     preview: str
     existing: Message | None = None  # already in the outbox (the owner changed it beforehand)
@@ -614,19 +681,8 @@ def next_reminder(db: Session, customer: Customer, now: datetime) -> NextReminde
     rules = active_rules(db, customer)
     if not invoices or not rules:
         return None
-    done = set(db.execute(select(ReminderStep.invoice_id, ReminderStep.rule_id)
-                          .where(ReminderStep.invoice_id.in_([i.id for i in invoices]))).all())
-    days = set()
-    for inv in invoices:
-        for r in rules:
-            if (inv.id, r.id) in done:
-                continue
-            d = inv.due_date + timedelta(days=r.offset_days)
-            if d < today:
-                if (today - d).days >= GRACE_DAYS:
-                    continue
-                d = today
-            days.add(d)
+    done = _done_steps(db, [i.id for i in invoices])
+    days = {nxt[0] for inv in invoices for r in rules if (nxt := next_occurrence(inv, r, today, done)) is not None}
     hour = send_hour(db, customer)
     for day in sorted(days):
         existing = db.scalar(select(Message).where(Message.idempotency_key == auto_key(customer.id, day)))
@@ -638,7 +694,7 @@ def next_reminder(db: Session, customer: Customer, now: datetime) -> NextReminde
         if content is None or rule is None:
             return None
         at = existing.scheduled_for if existing else datetime.combine(day, time(hour))
-        return NextReminder(day=day, at=at, rule=rule, content=content,
+        return NextReminder(day=day, at=at, rule=rule, template=template, content=content,
                             preview=render(existing.template_name if existing else template, content.params), existing=existing)
     return None
 
@@ -651,7 +707,7 @@ def plan_editable(db: Session, customer: Customer, now: datetime) -> Message:
         raise ScheduleError("No automatic reminder is planned for this customer")
     if nr.existing is not None:
         return nr.existing
-    msg = Message(customer=customer, kind=KIND_REMINDER, rule=nr.rule, template_name=nr.rule.template_name,
+    msg = Message(customer=customer, kind=KIND_REMINDER, rule=nr.rule, template_name=nr.template,
                   run_date=nr.day, scheduled_for=nr.at, status=QUEUED, idempotency_key=auto_key(customer.id, nr.day))
     db.add(msg)
     db.commit()

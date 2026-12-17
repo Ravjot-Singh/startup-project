@@ -183,7 +183,7 @@ def _outgoing(db: Session, status: SendingStatus, now: datetime, balances: dict[
     for p in plan_reminders(db, today):
         if p.existing:
             continue
-        label = ui.tone(p.rule.template_name)
+        label = ui.tone(p.template)
         if p.skip_reason:
             items.append(OutgoingItem(p.customer, label, p.total, "skipped", f"Won't send: {p.skip_reason}"))
         elif now.hour < status.run_hour and not status.paused:

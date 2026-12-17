@@ -31,7 +31,7 @@
     <li class="rail">
       {{ ui.channel_icon(c.channel) }}
       <div class="grow">
-        <div class="title">Automatic: {{ next.rule.template_name | tone }} · {{ ui.at_time(next.at, today) }}</div>
+        <div class="title">Automatic: {{ next.template | tone }} · {{ ui.at_time(next.at, today) }}</div>
         <div class="muted small line-1">{{ next.preview }}</div>
         <div class="muted small">From the reminder days · asks for ₹{{ next.content.focus_amount | inr }} as things stand</div>
       </div>

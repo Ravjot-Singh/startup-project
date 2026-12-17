@@ -22,7 +22,7 @@
     {{ ch.default | channel_label }}{% if 'telegram' in ch.enabled %} · Telegram: {{ ch.telegram_linked }} connected{% endif %}{% if not ch.extra %} · WhatsApp Business only{% endif %}
   {%- endcall %}
   {% call ui.summary_card('/rules', 'calendar', 'Reminder schedule') -%}
-    {% set on = rules | selectattr('is_active') | list %}{{ on | length }} day{{ 's' if on | length != 1 }}: {% for r in on[:3] %}{{ r.offset_days | days_text | lower }}{{ ', ' if not loop.last }}{% endfor %}{% if on | length > 3 %}…{% endif %}
+    {% set on = rules | selectattr('is_active') | list %}From the {{ 'bill date' if basis == 'bill' else 'due date' }} · {{ on | length }} step{{ 's' if on | length != 1 }}: {% for r in on[:3] %}{{ r | step_text | lower }}{{ ', ' if not loop.last }}{% endfor %}{% if on | length > 3 %}…{% endif %}
   {%- endcall %}
   {% call ui.summary_card('/settings/bills', 'file', 'Bills on WhatsApp', badge=(('ok', 'Automatic') if auto_bills else ('skipped', 'Off'))) -%}
     {{ 'New bills go out about 30 minutes after an upload' if auto_bills else 'Send bills by hand from a customer\'s page' }}

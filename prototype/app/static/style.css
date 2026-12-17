@@ -494,6 +494,9 @@ dl.facts { margin: 0; display: grid; gap: 2px; }
   .list > li:has(> a.btn.end) { flex-wrap: wrap; }
   .list > li > a.btn.end { margin-left: 58px; }
   .list > li:has(> a.btn.end) > .grow { flex: 1 1 calc(100% - 72px); }
+  /* a schedule step: its On/Off badge and button go under the step's name */
+  .list > li.wrap:has(> form.end) > .grow { flex: 1 1 calc(100% - 72px); }
+  .list > li.wrap:has(> form.end) > .badge { margin-left: 58px; }
 }
 .chan-line .chan { width: 20px; height: 20px; border-radius: 6px; vertical-align: -5px; background: none; }
 .chan-line .chan .icon { width: 15px; height: 15px; }

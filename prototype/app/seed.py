@@ -13,10 +13,10 @@ from sqlalchemy.orm import Session
 
 from app import clock
 from app.db import SessionLocal, init_db
-from app.models import OPENING, Customer, Invoice, Payment, Receipt, ReminderRule
+from app.models import BASIS_BILL, BASIS_DUE, OPENING, Customer, Invoice, Payment, Receipt, ReminderRule
 
 DEFAULT_RULES = [
-    # name, offset_days, template, notify_salesman, escalate_to_owner
+    # Counted from the due date: name, offset_days, template, notify_salesman, escalate_to_owner
     ("Heads-up (3 days before due)", -3, "payment_reminder_upcoming", False, False),
     ("Due today", 0, "payment_due_today", False, False),
     ("Overdue 3 days", 3, "payment_overdue", False, False),
@@ -25,19 +25,36 @@ DEFAULT_RULES = [
     ("Final notice (30 days)", 30, "payment_final_notice", True, True),
 ]
 
+DEFAULT_BILL_RULES = [
+    # Counted from the bill date: offset_days, repeat_days (None = once), template.
+    # The first after 4 days, then every 2 days twice, then every day until paid; firmer as it goes on.
+    (4, None, "payment_reminder_upcoming"),
+    (6, None, "payment_overdue"),
+    (8, None, "payment_overdue"),
+    (9, 1, "payment_overdue_firm"),
+]
+
 
 def seed_rules(db: Session) -> None:
+    """Adds the default steps of each list that has none of its own yet (so a removed step stays removed
+    only once the list has others; an empty list gets the defaults back)."""
+    from app.ui import step_text
+
+    def missing(basis: str, offset: int) -> bool:
+        return db.scalar(select(ReminderRule).where(ReminderRule.basis == basis, ReminderRule.offset_days == offset,
+                                                    ReminderRule.customer_id.is_(None))) is None
+
     for name, offset, template, salesman, owner in DEFAULT_RULES:
-        if db.scalar(select(ReminderRule).where(ReminderRule.offset_days == offset, ReminderRule.customer_id.is_(None))) is None:
-            db.add(
-                ReminderRule(
-                    name=name,
-                    offset_days=offset,
-                    template_name=template,
-                    notify_salesman=salesman,
-                    escalate_to_owner=owner,
-                )
-            )
+        if missing(BASIS_DUE, offset):
+            db.add(ReminderRule(name=name, basis=BASIS_DUE, offset_days=offset, template_name=template,
+                                notify_salesman=salesman, escalate_to_owner=owner))
+    has_bill_steps = db.scalar(select(ReminderRule.id).where(ReminderRule.basis == BASIS_BILL,
+                                                             ReminderRule.customer_id.is_(None)).limit(1))
+    if not has_bill_steps:
+        for offset, repeat, template in DEFAULT_BILL_RULES:
+            rule = ReminderRule(basis=BASIS_BILL, offset_days=offset, repeat_days=repeat, template_name=template)
+            rule.name = step_text(rule)
+            db.add(rule)
     db.commit()
 
 

@@ -44,7 +44,7 @@
   {% set first = upcoming[0] if upcoming else None %}
   {% call ui.summary_card('/customers/' ~ c.id ~ '/messages', 'chat', 'Messages', badge=(('warn', upcoming | length ~ ' waiting') if upcoming else None)) -%}
     {%- if first %}Next: {{ ui.at_time(first.scheduled_for, today) }} by {{ (first.channel_choice or c.channel) | channel_label }}
-    {%- elif next %}Next: {{ ui.at_time(next.at, today) }}, {{ next.rule.template_name | tone | lower }}
+    {%- elif next %}Next: {{ ui.at_time(next.at, today) }}, {{ next.template | tone | lower }}
     {%- else %}Nothing planned{% endif %}
     {%- if sent %} · last sent {{ sent[0].run_date | when(today) }}{% endif %}
   {%- endcall %}

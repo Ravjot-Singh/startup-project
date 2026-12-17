@@ -27,8 +27,8 @@ def test_own_send_hour_and_back_to_default(logged_in, db, data):
 
 def test_own_reminder_days_start_as_a_copy_and_can_be_dropped(logged_in, db, data):
     c = data["customer"]
-    everyone = db.query(ReminderRule).filter(ReminderRule.customer_id.is_(None)).count()
-    post(logged_in, f"/customers/{c.id}/schedule", mode="own")
+    everyone = db.query(ReminderRule).filter(ReminderRule.customer_id.is_(None), ReminderRule.basis == "due").count()
+    post(logged_in, f"/customers/{c.id}/schedule", mode="own")  # copies the list in use (due date, see conftest)
     own = db.query(ReminderRule).filter(ReminderRule.customer_id == c.id).all()
     assert len(own) == everyone
     assert "Their own" in logged_in.get(f"/customers/{c.id}/sending").text
@@ -38,7 +38,8 @@ def test_own_reminder_days_start_as_a_copy_and_can_be_dropped(logged_in, db, dat
     r = post(logged_in, f"/rules/{step.id}/toggle")
     assert r.headers["location"] == f"/customers/{c.id}/sending#days"
     assert db.get(ReminderRule, step.id).is_active is False
-    assert db.query(ReminderRule).filter(ReminderRule.customer_id.is_(None), ReminderRule.is_active).count() == everyone
+    assert db.query(ReminderRule).filter(ReminderRule.customer_id.is_(None), ReminderRule.basis == "due",
+                                         ReminderRule.is_active).count() == everyone
 
     r = post(logged_in, f"/customers/{c.id}/rules", days="45", when="after", template="payment_final_notice")
     assert db.query(ReminderRule).filter(ReminderRule.customer_id == c.id, ReminderRule.offset_days == 45).one()
@@ -48,7 +49,7 @@ def test_own_reminder_days_start_as_a_copy_and_can_be_dropped(logged_in, db, dat
 
     post(logged_in, f"/customers/{c.id}/schedule", mode="default")
     assert db.query(ReminderRule).filter(ReminderRule.customer_id == c.id).count() == 0
-    assert db.query(ReminderRule).filter(ReminderRule.customer_id.is_(None)).count() == everyone
+    assert db.query(ReminderRule).filter(ReminderRule.customer_id.is_(None), ReminderRule.basis == "due").count() == everyone
 
 
 def test_settings_schedule_page_lists_only_the_shared_steps(logged_in, db, data):

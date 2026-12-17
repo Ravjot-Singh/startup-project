@@ -79,9 +79,13 @@ def reach(db: Session, c: Customer) -> dict:
 
 
 def _sending(db: Session, c: Customer) -> dict:
-    own_rules = db.scalars(select(ReminderRule).where(ReminderRule.customer_id == c.id).order_by(ReminderRule.offset_days)).all()
-    global_rules = db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None)).order_by(ReminderRule.offset_days)).all()
-    return {"own_rules": own_rules, "global_rules": global_rules, "own_schedule": bool(own_rules),
+    basis = engine.schedule_basis(db)
+    own_all = db.scalars(select(ReminderRule).where(ReminderRule.customer_id == c.id).order_by(ReminderRule.offset_days)).all()
+    own_rules = [r for r in own_all if r.basis == basis]
+    global_rules = db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None), ReminderRule.basis == basis)
+                              .order_by(ReminderRule.offset_days)).all()
+    return {"own_rules": own_rules, "global_rules": global_rules, "own_schedule": bool(own_rules), "basis": basis,
+            "own_other": len(own_all) > len(own_rules),
             "global_hour": settings.get_int(db, "reminder_run_hour"), "hour": engine.send_hour(db, c),
             "window": (settings.get_int(db, "send_window_start"), settings.get_int(db, "send_window_end"))}
 
@@ -162,11 +166,13 @@ def customer_schedule(cid: int, request: Request, mode: str = Form("default"), d
                       user: str = Depends(require_login)):
     """Own schedule: start from a copy of the one in Settings. Default: drop their own steps."""
     c = _customer(db, cid)
-    own = db.scalars(select(ReminderRule).where(ReminderRule.customer_id == c.id)).all()
+    basis = engine.schedule_basis(db)
+    own = db.scalars(select(ReminderRule).where(ReminderRule.customer_id == c.id, ReminderRule.basis == basis)).all()
     if mode == "own" and not own:
-        for r in db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None))):
-            db.add(ReminderRule(customer_id=c.id, name=r.name, offset_days=r.offset_days, template_name=r.template_name,
-                                notify_salesman=r.notify_salesman, escalate_to_owner=r.escalate_to_owner, is_active=r.is_active))
+        for r in db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None), ReminderRule.basis == basis)):
+            db.add(ReminderRule(customer_id=c.id, name=r.name, basis=r.basis, offset_days=r.offset_days, repeat_days=r.repeat_days,
+                                template_name=r.template_name, notify_salesman=r.notify_salesman,
+                                escalate_to_owner=r.escalate_to_owner, is_active=r.is_active))
         db.commit()
         flash(request, f"{c.display_name} now has their own reminder days, starting from a copy of the schedule in Settings.")
     elif mode == "default" and own:
@@ -182,10 +188,10 @@ def customer_schedule(cid: int, request: Request, mode: str = Form("default"), d
 
 @router.post("/customers/{cid}/rules")
 def customer_add_rule(cid: int, request: Request, days: int = Form(0), when: str = Form("after"), template: str = Form(...),
-                      db: Session = Depends(get_db), user: str = Depends(require_login)):
+                      repeat: str = Form(""), db: Session = Depends(get_db), user: str = Depends(require_login)):
     c = _customer(db, cid)
-    rule = ReminderRule(customer_id=c.id, is_active=True)
-    if error := _save_rule(db, rule, days, when, template):
+    rule = ReminderRule(customer_id=c.id, is_active=True, basis=engine.schedule_basis(db))
+    if error := _save_rule(db, rule, days, when, template, repeat):
         flash(request, error, "error")
         return redirect(f"/customers/{cid}/sending#days")
     db.add(rule)

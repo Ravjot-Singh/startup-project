@@ -59,6 +59,10 @@ def db():
     init_db(engine)
     session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)()
     seed_rules(session)
+    # The older tests are about the schedule counted from the due date; test_bill_schedule.py switches
+    from app import settings
+
+    settings.set_value(session, "reminder_basis", "due")
     yield session
     session.close()
     drop_everything(engine)

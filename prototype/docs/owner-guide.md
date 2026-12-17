@@ -34,8 +34,15 @@ That's it. Everything under **Going out today** is sent by the app on its own.
   pay page.
 - **Customers' mobile numbers.** Busy's outstanding report usually has no phone numbers. Once, upload
   the customer (party) list with mobile numbers under *Customer list with mobile numbers* on the same upload page.
-- **Check the reminder schedule** under Settings → Reminder schedule. By default there is a gentle message
-  before the due date and firmer ones after it. You can change the days, switch steps off or add your own.
+- **Check the reminder schedule** under Settings → Reminder schedule. First choose what the days count from:
+  - **The bill date** (the default): the first reminder 4 days after the bill, then after 6 and 8 days, then
+    **every day until it is paid**.
+  - **The due date**: a gentle message 3 days before it is due, on the day, then 3, 7, 15 and 30 days late.
+
+  Each has its own list of steps, and switching keeps the other list for later. You can change the days, the
+  tone, switch steps off or add your own. *Then repeat every* makes a step come back every few days until the
+  bill is paid. The wording gets firmer along the list but never says "overdue" before a bill is due: until
+  then it is a friendly "due on …" message. A customer still gets at most one reminder a day for all their bills.
 - **Set the send time.** Settings → **Sending** → *Change the send time and sending hours*. Reminders
   start at that hour, and nothing is ever sent outside the sending hours. These are the defaults for every
   customer; one customer can have their own (see *Each customer's page*).
@@ -123,7 +130,8 @@ The top has their phone, what they owe and quick buttons: **Call**, **WhatsApp**
   is, and *Use default* goes back to it.
   - **Mode of sending**: WhatsApp Business, the demo phone or Telegram.
   - **Time of day**: the hour their reminders go out.
-  - **Reminder days**: the usual schedule, or their own steps (it starts as a copy you can change).
+  - **Reminder days**: the usual schedule, or their own steps (it starts as a copy of the list in use, from
+    the bill date or the due date, that you can change).
   - **Pause reminders** for just this customer (for example during a talk about the price).
 - **Contact details**: name, numbers, area, salesman, and whether they agreed to offers.
 

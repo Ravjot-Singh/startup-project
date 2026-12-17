@@ -194,12 +194,19 @@ class CustomerEvent(Base):
     customer: Mapped[Customer] = relationship()
 
 
+# What a schedule step counts its days from (Settings -> Reminder schedule picks which list is used)
+BASIS_BILL = "bill"  # days after the bill date
+BASIS_DUE = "due"    # days from the due date (negative = before)
+BASES = (BASIS_BILL, BASIS_DUE)
+
+
 class ReminderRule(Base):
-    """A step of the reminder schedule: remind when a bill is offset_days past its due date
-    (negative = before). If a day is missed, the step still goes out within GRACE_DAYS."""
+    """A step of the reminder schedule: remind when a bill is offset_days from its bill date or its due date
+    (basis), and again every repeat_days after that until it is paid when repeat_days is set. If a day is
+    missed, the step still goes out within GRACE_DAYS."""
 
     __tablename__ = "reminder_rules"
-    __table_args__ = (UniqueConstraint("customer_id", "offset_days", name="uq_rule_customer_offset"),)
+    __table_args__ = (UniqueConstraint("customer_id", "basis", "offset_days", name="uq_rule_customer_offset"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # None: a step of the schedule in Settings, for everyone. Set: a step of that customer's own schedule,
@@ -207,6 +214,8 @@ class ReminderRule(Base):
     customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"), index=True)
     name: Mapped[str] = mapped_column(String(100))
     offset_days: Mapped[int] = mapped_column(Integer)
+    basis: Mapped[str] = mapped_column(String(4), default=BASIS_DUE, server_default=BASIS_DUE)
+    repeat_days: Mapped[int | None] = mapped_column(Integer)  # None: once; N: then every N days until paid
     template_name: Mapped[str] = mapped_column(String(100))  # Meta-approved template name (the tone)
     notify_salesman: Mapped[bool] = mapped_column(Boolean, default=False)
     escalate_to_owner: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -280,14 +289,16 @@ class Message(Base):
 
 
 class ReminderStep(Base):
-    """Which schedule step each bill has already been reminded for (each step goes out once per bill)."""
+    """Which schedule step each bill has already been reminded for: each step goes out once per bill, and a
+    repeating step once per repeat (occurrence 0 is the first day, 1 the next repeat, ...)."""
 
     __tablename__ = "reminder_steps"
-    __table_args__ = (UniqueConstraint("invoice_id", "rule_id", name="uq_step_once"),)
+    __table_args__ = (UniqueConstraint("invoice_id", "rule_id", "occurrence", name="uq_step_once"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"), index=True)
     rule_id: Mapped[int] = mapped_column(ForeignKey("reminder_rules.id"), index=True)
+    occurrence: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     message_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 

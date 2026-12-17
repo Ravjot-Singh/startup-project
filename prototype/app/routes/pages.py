@@ -20,6 +20,9 @@ from app.dashboard import build_today, sending_status
 from app.db import get_db
 from app.importers.outstanding import ImportError_, import_customers, import_outstanding, normalize_phone
 from app.models import (
+    BASES,
+    BASIS_BILL,
+    BASIS_DUE,
     DISPUTED,
     MSG_SENDING,
     OPENING,
@@ -45,7 +48,7 @@ from app.whatsapp.provider import get_provider
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent.parent / "templates")
 templates.env.filters.update(
-    inr=ui.inr, when=ui.when, days_text=ui.days_text, overdue_text=ui.overdue_text, tone=ui.tone, status_label=ui.status_label,
+    inr=ui.inr, when=ui.when, days_text=ui.days_text, step_text=ui.step_text, overdue_text=ui.overdue_text, tone=ui.tone, status_label=ui.status_label,
     message_label=ui.message_label, when_phrase=ui.when_phrase, channel_label=ui.channel_label,
     initials=ui.initials, avatar_hue=ui.avatar_hue,
 )
@@ -506,13 +509,15 @@ def save_business(request: Request, name: str = Form(""), upi_id: str = Form("")
 
 
 def _settings_ctx(db: Session, user: str) -> dict:
-    rules = db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None)).order_by(ReminderRule.offset_days)).all()
+    basis = engine.schedule_basis(db)
+    rules = db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None), ReminderRule.basis == basis)
+                       .order_by(ReminderRule.offset_days)).all()
     last_import = db.scalar(select(ImportBatch).order_by(ImportBatch.id.desc()).limit(1))
     return {
         "biz": business.details(db),
         "razorpay": config.razorpay_on(), "razorpay_live_key": config.RAZORPAY_KEY_ID.startswith("rzp_live_"),
         "link_receipts": settings.get_bool(db, "receipt_for_link_payments"),
-        "status": sending_status(db), "rules": rules, "last_import": last_import, "user": user,
+        "status": sending_status(db), "rules": rules, "basis": basis, "last_import": last_import, "user": user,
         "auto_bills": settings.get_bool(db, "send_bills_automatically"),
         "thanks_on": settings.get_bool(db, "send_thank_you"), "reorder_on": settings.get_bool(db, "send_reorder_invites"),
         "fallback_days": settings.get_int(db, "reorder_fallback_days"), "catalogue": followups.current_catalogue(db),
@@ -741,9 +746,14 @@ def save_sending(
 
 
 RULE_RANGE = (-30, 365)
+REPEAT_RANGE = (1, 30)
 
 
-def _rule_offset(days: int, when: str) -> int:
+def _rule_offset(days: int, when: str, basis: str = BASIS_DUE) -> int:
+    if basis == BASIS_BILL:
+        if not 0 <= days <= RULE_RANGE[1]:
+            raise ValueError(f"Choose 0 to {RULE_RANGE[1]} days after the bill date")
+        return days
     if when == "on":
         return 0
     if days < 1:
@@ -754,18 +764,32 @@ def _rule_offset(days: int, when: str) -> int:
     return offset
 
 
-def _save_rule(db: Session, rule: ReminderRule, days: int, when: str, template: str) -> str | None:
+def _repeat_days(repeat: str) -> int | None:
+    repeat = (repeat or "").strip()
+    if repeat in ("", "0", "once"):
+        return None
+    if not repeat.isdigit() or not REPEAT_RANGE[0] <= int(repeat) <= REPEAT_RANGE[1]:
+        raise ValueError(f"Repeat every {REPEAT_RANGE[0]} to {REPEAT_RANGE[1]} days, or just once")
+    return int(repeat)
+
+
+def _save_rule(db: Session, rule: ReminderRule, days: int, when: str, template: str, repeat: str = "") -> str | None:
+    """Check and set one step; it counts from rule.basis (the list in use when it was added)."""
+    rule.basis = rule.basis or engine.schedule_basis(db)
     try:
-        offset = _rule_offset(days, when)
+        offset = _rule_offset(days, when, rule.basis)
+        repeat_days = _repeat_days(repeat)
     except ValueError as e:
         return str(e)
     if template not in ui.TONES:
         return "Choose a tone"
-    clash = db.scalar(select(ReminderRule).where(ReminderRule.offset_days == offset, ReminderRule.customer_id == rule.customer_id
-                                                if rule.customer_id else ReminderRule.customer_id.is_(None), ReminderRule.id != (rule.id or 0)))
+    owner = ReminderRule.customer_id == rule.customer_id if rule.customer_id else ReminderRule.customer_id.is_(None)
+    clash = db.scalar(select(ReminderRule).where(ReminderRule.offset_days == offset, ReminderRule.basis == rule.basis, owner,
+                                                ReminderRule.id != (rule.id or 0)))
+    rule.offset_days, rule.repeat_days, rule.template_name = offset, repeat_days, template
+    rule.name = ui.step_text(rule)
     if clash:
-        return f"There is already a step for {ui.days_text(offset).lower()}"
-    rule.offset_days, rule.template_name, rule.name = offset, template, ui.days_text(offset)
+        return f"There is already a step for {ui.step_text(clash).lower()}"
     return None
 
 
@@ -776,15 +800,27 @@ def _rules_home(rule: ReminderRule) -> str:
 
 @router.get("/rules", response_class=HTMLResponse)
 def rules(request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
-    rows = db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None)).order_by(ReminderRule.offset_days)).all()
-    return render(request, "rules.html", {"rules": rows, "tones": ui.TONES, "grace": engine.GRACE_DAYS})
+    basis = engine.schedule_basis(db)
+    rows = db.scalars(select(ReminderRule).where(ReminderRule.customer_id.is_(None), ReminderRule.basis == basis)
+                      .order_by(ReminderRule.offset_days)).all()
+    return render(request, "rules.html", {"rules": rows, "tones": ui.TONES, "grace": engine.GRACE_DAYS, "basis": basis})
+
+
+@router.post("/rules/basis")
+def rules_basis(request: Request, basis: str = Form(...), db: Session = Depends(get_db), user: str = Depends(require_login)):
+    if basis not in BASES:
+        flash(request, "Choose the bill date or the due date.", "error")
+        return redirect("/rules")
+    settings.set_value(db, "reminder_basis", basis)
+    flash(request, "Reminders now count from the " + ("bill date." if basis == BASIS_BILL else "due date."))
+    return redirect("/rules")
 
 
 @router.post("/rules")
 def add_rule(request: Request, days: int = Form(0), when: str = Form("after"), template: str = Form(...),
-             db: Session = Depends(get_db), user: str = Depends(require_login)):
-    rule = ReminderRule(is_active=True)
-    if error := _save_rule(db, rule, days, when, template):
+             repeat: str = Form(""), db: Session = Depends(get_db), user: str = Depends(require_login)):
+    rule = ReminderRule(is_active=True, basis=engine.schedule_basis(db))
+    if error := _save_rule(db, rule, days, when, template, repeat):
         flash(request, error, "error")
         return redirect("/rules")
     db.add(rule)
@@ -795,9 +831,9 @@ def add_rule(request: Request, days: int = Form(0), when: str = Form("after"), t
 
 @router.post("/rules/{rid}")
 def edit_rule(rid: int, request: Request, days: int = Form(0), when: str = Form("after"), template: str = Form(...),
-              db: Session = Depends(get_db), user: str = Depends(require_login)):
+              repeat: str = Form(""), db: Session = Depends(get_db), user: str = Depends(require_login)):
     rule = db.get(ReminderRule, rid) or _404()
-    if error := _save_rule(db, rule, days, when, template):
+    if error := _save_rule(db, rule, days, when, template, repeat):
         db.rollback()
         flash(request, error, "error")
         return redirect(_rules_home(rule))

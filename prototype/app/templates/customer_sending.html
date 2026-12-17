@@ -5,28 +5,7 @@
 {{ ui.sub_head(c, 'How and when we send', 'Settings decides for everyone. Change it here for ' ~ c.display_name ~ ' only.') }}
 {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
 
-{% macro step_fields(prefix, r=None) %}
-  {% set off = r.offset_days if r else 7 %}
-  {% set when = 'on' if off == 0 else ('before' if off < 0 else 'after') %}
-  <div class="field">
-    <label for="{{ prefix }}-days">Days</label>
-    <input id="{{ prefix }}-days" name="days" type="number" min="1" max="365" value="{{ off | abs if off else 1 }}">
-  </div>
-  <div class="field">
-    <label for="{{ prefix }}-when">When</label>
-    <select id="{{ prefix }}-when" name="when">
-      <option value="before" {{ 'selected' if when == 'before' }}>before the due date</option>
-      <option value="on" {{ 'selected' if when == 'on' }}>on the due date (days ignored)</option>
-      <option value="after" {{ 'selected' if when == 'after' }}>after the due date</option>
-    </select>
-  </div>
-  <div class="field">
-    <label for="{{ prefix }}-tone">Tone</label>
-    <select id="{{ prefix }}-tone" name="template">
-      {% for key, label in tones.items() %}<option value="{{ key }}" {{ 'selected' if r and r.template_name == key }}>{{ label }}</option>{% endfor %}
-    </select>
-  </div>
-{% endmacro %}
+{% import "_step_fields.html" as steps %}
 
 <div class="settings-grid">
 <section class="card" aria-labelledby="mode" id="live-reach" data-live>
@@ -118,22 +97,23 @@
   </form>
 
   {% if own_schedule %}
-  <ul class="list section">
+  <p class="muted small section">Counted from the {{ 'bill date' if basis == 'bill' else 'due date' }}, as chosen in <a href="/rules">Settings → Reminder schedule</a>.</p>
+  <ul class="list">
     {% for r in own_rules %}
     <li class="wrap rail {{ 'rail-ok' if r.is_active }}">
       <span class="item-icon">{{ ui.icon('bell') }}</span>
       <div class="grow">
-        <div class="title">{{ r.offset_days | days_text }}</div>
+        <div class="title">{{ r | step_text }}</div>
         <div class="muted small">{{ r.template_name | tone }}</div>
       </div>
       {% if r.is_active %}<span class="badge ok">On</span>{% else %}<span class="badge skipped">Off</span>{% endif %}
       <form method="post" action="/rules/{{ r.id }}/toggle" class="end">{{ csrf_input(request) }}
-        <button class="secondary" aria-label="{{ 'Turn off' if r.is_active else 'Turn on' }}: {{ r.offset_days | days_text }}">{{ 'Turn off' if r.is_active else 'Turn on' }}</button>
+        <button class="secondary" aria-label="{{ 'Turn off' if r.is_active else 'Turn on' }}: {{ r | step_text }}">{{ 'Turn off' if r.is_active else 'Turn on' }}</button>
       </form>
       <details class="full-row">
         <summary class="small">Change or remove</summary>
         <form method="post" action="/rules/{{ r.id }}" class="form-grid">{{ csrf_input(request) }}
-          {{ step_fields('r' ~ r.id, r) }}
+          {{ steps.step_fields('r' ~ r.id, basis, tones, r) }}
           <div class="field"><button class="secondary">Save</button></div>
         </form>
         <form method="post" action="/rules/{{ r.id }}/delete" class="section">{{ csrf_input(request) }}
@@ -148,7 +128,7 @@
   <details class="section">
     <summary>Add a day</summary>
     <form method="post" action="/customers/{{ c.id }}/rules" class="form-grid">{{ csrf_input(request) }}
-      {{ step_fields('new') }}
+      {{ steps.step_fields('new', basis, tones) }}
       <div class="field"><button>Add</button></div>
     </form>
   </details>
@@ -156,13 +136,14 @@
   <ul class="list section">
     {% for r in global_rules %}
     <li>
-      <div class="grow">{{ r.offset_days | days_text }}</div>
+      <div class="grow">{{ r | step_text }}</div>
       <span class="muted small">{{ r.template_name | tone }}</span>
       {% if not r.is_active %}<span class="badge skipped">Off</span>{% endif %}
     </li>
     {% endfor %}
   </ul>
-  <p class="muted small">Change these for everyone in <a href="/rules">Settings → Reminder schedule</a>.</p>
+  <p class="muted small">Counted from the {{ 'bill date' if basis == 'bill' else 'due date' }}. Change these for everyone in <a href="/rules">Settings → Reminder schedule</a>.</p>
+  {% if own_other %}<p class="muted small">They have their own days counted from the {{ 'due date' if basis == 'bill' else 'bill date' }}; those are used again if Settings switches back.</p>{% endif %}
   {% endif %}
 </section>
 </div>

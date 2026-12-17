@@ -16,6 +16,9 @@ from app.models import AppSetting
 DEFAULTS: dict[str, Callable[[], str]] = {
     # Hour of the day (0-23, business time) from which the daily reminders go out.
     "reminder_run_hour": lambda: str(config.REMINDER_RUN_HOUR),
+    # What automatic reminders count their days from: "bill" (the bill date) or "due" (the due date).
+    # Each has its own list of steps in Settings -> Reminder schedule.
+    "reminder_basis": lambda: "bill",
     # Messages are only ever sent between these hours.
     "send_window_start": lambda: str(config.SEND_WINDOW_START),
     "send_window_end": lambda: str(config.SEND_WINDOW_END),

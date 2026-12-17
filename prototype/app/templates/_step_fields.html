@@ -1,0 +1,41 @@
+{# The fields of one reminder schedule step, for the list in Settings and a customer's own days.
+   basis: "bill" (days after the bill date) or "due" (before / on / after the due date). #}
+{% macro step_fields(prefix, basis, tones, r=None) %}
+  {% if basis == 'bill' %}
+  {% set off = r.offset_days if r else 4 %}
+  <div class="field">
+    <label for="{{ prefix }}-days">Days after the bill date</label>
+    <input id="{{ prefix }}-days" name="days" type="number" min="0" max="365" value="{{ off }}">
+    <input type="hidden" name="when" value="after">
+  </div>
+  {% else %}
+  {% set off = r.offset_days if r else 7 %}
+  {% set when = 'on' if off == 0 else ('before' if off < 0 else 'after') %}
+  <div class="field">
+    <label for="{{ prefix }}-days">Days</label>
+    <input id="{{ prefix }}-days" name="days" type="number" min="1" max="365" value="{{ off | abs if off else 1 }}">
+  </div>
+  <div class="field">
+    <label for="{{ prefix }}-when">When</label>
+    <select id="{{ prefix }}-when" name="when">
+      <option value="before" {{ 'selected' if when == 'before' }}>before the due date</option>
+      <option value="on" {{ 'selected' if when == 'on' }}>on the due date (days ignored)</option>
+      <option value="after" {{ 'selected' if when == 'after' }}>after the due date</option>
+    </select>
+  </div>
+  {% endif %}
+  <div class="field">
+    <label for="{{ prefix }}-repeat">Then repeat every</label>
+    <select id="{{ prefix }}-repeat" name="repeat">
+      <option value="" {{ 'selected' if not (r and r.repeat_days) }}>No, just once</option>
+      {% set opts = [1, 2, 3, 5, 7, 10, 15, 30] %}
+      {% for n in (opts + [r.repeat_days] if r and r.repeat_days and r.repeat_days not in opts else opts) | sort %}<option value="{{ n }}" {{ 'selected' if r and r.repeat_days == n }}>{{ 'day' if n == 1 else n ~ ' days' }} until paid</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="{{ prefix }}-tone">Tone</label>
+    <select id="{{ prefix }}-tone" name="template">
+      {% for key, label in tones.items() %}<option value="{{ key }}" {{ 'selected' if r and r.template_name == key }}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+{% endmacro %}

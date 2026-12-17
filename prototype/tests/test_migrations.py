@@ -90,6 +90,7 @@ def test_0003_moves_old_reminder_log_into_outbox_without_resending(tmp_path):
     from sqlalchemy.orm import Session
 
     from app.db import alembic_config
+    from app import settings
     from app.reminders.engine import plan_reminders
 
     url = _url(tmp_path)
@@ -119,7 +120,8 @@ def test_0003_moves_old_reminder_log_into_outbox_without_resending(tmp_path):
         assert tuple(msg) == (7, "reminder", "delivered", "payment_final_notice", "legacy:7")
         assert diff == []
         with Session(eng) as s:
-            due = {(i.invoice_no, r.offset_days) for p in plan_reminders(s, today) for i, r in p.steps}
+            settings.set_value(s, "reminder_basis", "due")  # these old steps count from the due date
+            due = {(i.invoice_no, r.offset_days) for p in plan_reminders(s, today) for i, r, _ in p.steps}
         assert due == {("NEW", 0)}  # OLD's 30-day step already went out before the upgrade
     finally:
         _reset(url).dispose()

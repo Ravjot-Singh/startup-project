@@ -80,6 +80,24 @@ def days_text(offset: int) -> str:
     return f"{n} {unit} {'before' if offset < 0 else 'after'} due"
 
 
+def step_text(rule) -> str:
+    """A schedule step in plain words: '4 days after the bill date', 'Every day from 9 days after the bill
+    date', '3 days after due', 'Every 2 days from the due date'."""
+    if rule.basis == "bill":
+        n = rule.offset_days
+        start = "the bill date" if n == 0 else f"{n} day{'s' if n != 1 else ''} after the bill date"
+        if n == 0 and not rule.repeat_days:
+            return "On the bill date"
+    else:
+        start = days_text(rule.offset_days)
+        if rule.repeat_days:
+            start = "the due date" if rule.offset_days == 0 else start.lower()
+    if not rule.repeat_days:
+        return start[0].upper() + start[1:]
+    every = "Every day" if rule.repeat_days == 1 else f"Every {rule.repeat_days} days"
+    return f"{every} from {start}"
+
+
 def overdue_text(days: int) -> str:
     if days > 0:
         return f"{days} day{'s' if days != 1 else ''} overdue"
