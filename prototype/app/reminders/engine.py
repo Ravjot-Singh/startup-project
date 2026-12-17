@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app import bills, business, clock, config, settings, ui
@@ -361,8 +361,35 @@ def enqueue_due_reminders(db: Session, now: datetime, summary: RunSummary | None
 
 # ---------- the outbox ----------
 
+def claim(db: Session, msg: Message) -> bool:
+    """Take a queued message for sending, so two senders (e.g. the scheduler and a second server) never both
+    send it: only the one whose UPDATE finds it still queued with the same tries count gets it."""
+    tried = msg.attempts or 0
+    taken = db.execute(
+        update(Message)
+        .where(Message.id == msg.id, Message.status == QUEUED, func.coalesce(Message.attempts, 0) == tried)
+        .values(attempts=tried + 1)
+        .execution_options(synchronize_session=False)
+    ).rowcount == 1
+    db.commit()
+    db.refresh(msg)
+    return taken
+
+
 def send_one(db: Session, provider: WhatsAppProvider, msg: Message, now: datetime) -> str:
-    """Write and send one message. Returns 'sent', 'retrying', 'failed', 'skipped' or 'cancelled'."""
+    """Write and send one message. Returns 'sent', 'retrying', 'failed', 'skipped', 'cancelled', or 'taken'
+    when another sender already has it."""
+    tried = msg.attempts or 0
+    if not claim(db, msg):
+        return "taken"
+    outcome = _send_claimed(db, provider, msg, now)
+    if outcome in ("skipped", "cancelled") and msg.attempts != tried:  # not tried after all: don't count it
+        msg.attempts = tried
+        db.commit()
+    return outcome
+
+
+def _send_claimed(db: Session, provider: WhatsAppProvider, msg: Message, now: datetime) -> str:
     today = now.date()
     customer = msg.customer
     reason = skip_reason(db, customer, today, msg.kind)
@@ -402,7 +429,7 @@ def send_one(db: Session, provider: WhatsAppProvider, msg: Message, now: datetim
 
 
 def _record_result(db: Session, msg: Message, result, now: datetime) -> str:
-    msg.attempts = (msg.attempts or 0) + 1
+    """After a send: `claim` has already counted the try in msg.attempts."""
     if getattr(result, "channel", None):
         msg.channel = result.channel
     if result.ok:
@@ -509,8 +536,9 @@ def queue_new_bills(db: Session, invoices: list[Invoice], now: datetime | None =
 def send_bill_now(db: Session, provider: WhatsAppProvider, inv: Invoice, now: datetime | None = None) -> Message:
     """The owner pressed "Send bill": goes out straight away, with the Busy PDF if uploaded."""
     now = now or clock.now()
+    _refuse_repeat(db, now, KIND_BILL, inv.customer_id, inv.id)
     msg = Message(customer_id=inv.customer_id, kind=KIND_BILL, invoice_id=inv.id, run_date=now.date(),
-                  scheduled_for=now, status=QUEUED)
+                  scheduled_for=now, status=QUEUED, created_at=now)
     db.add(msg)
     db.flush()
     send_one(db, provider, msg, now)
@@ -566,7 +594,7 @@ def send_due(db: Session, provider: WhatsAppProvider, now: datetime, summary: Ru
         elif outcome == "skipped":
             summary.skipped += 1
             summary.details.append(f"Skipped {name}: {msg.error}")
-        else:
+        elif outcome == "cancelled":
             summary.cancelled += 1
     promotions.refresh_statuses(db, now)
     return summary
@@ -622,10 +650,26 @@ class ScheduleError(ValueError):
     """Shown to the owner as-is."""
 
 
+REPEAT_GUARD = timedelta(minutes=2)
+_NOT_GONE = (FAILED, SKIPPED, CANCELLED)
+
+
+def _refuse_repeat(db: Session, now: datetime, kind: str, customer_id: int, invoice_id: int | None = None) -> None:
+    """A double click or a second tab: the same message to the same customer a moment ago is not sent twice."""
+    q = select(Message.id).where(Message.kind == kind, Message.customer_id == customer_id,
+                                 Message.created_at >= now - REPEAT_GUARD, Message.status.not_in(_NOT_GONE))
+    if invoice_id is not None:
+        q = q.where(Message.invoice_id == invoice_id)
+    if db.scalar(q.limit(1)):
+        raise ScheduleError("That was sent a moment ago. Check the Messages page before sending it again")
+
+
 def send_now(db: Session, provider: WhatsAppProvider, customer: Customer, now: datetime | None = None) -> Message:
     """The owner pressed "Send reminder now": goes out straight away, even outside sending hours or when paused."""
     now = now or clock.now()
-    msg = Message(customer=customer, kind=KIND_MANUAL, run_date=now.date(), scheduled_for=now, status=QUEUED)
+    _refuse_repeat(db, now, KIND_MANUAL, customer.id)
+    msg = Message(customer=customer, kind=KIND_MANUAL, run_date=now.date(), scheduled_for=now, status=QUEUED,
+                  created_at=now)
     db.add(msg)
     db.flush()
     send_one(db, provider, msg, now)

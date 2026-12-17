@@ -166,7 +166,7 @@ def test_bill_goes_out_even_if_reminders_are_paused_but_not_if_opted_out(db):
     assert send_bill_now(db, p, inv, now=NOW).is_sent
     c.whatsapp_opt_in = False
     db.commit()
-    assert send_bill_now(db, p, inv, now=NOW).status == "skipped"
+    assert send_bill_now(db, p, inv, now=NOW + timedelta(minutes=3)).status == "skipped"
 
 
 def test_file_upload_failure_is_retried_not_lost(db):

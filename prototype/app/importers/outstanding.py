@@ -25,8 +25,28 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.models import IMPORT, MANUAL_BILL, UNPAID_STATUSES, Customer, ImportBatch, Invoice, Receipt, fiscal_year_of
-from app.payments import apply_busy_paid, outstanding, record_fully_paid
+from app.models import (
+    BATCH_BILLS,
+    BATCH_CUSTOMERS,
+    CANCELLED,
+    IMPORT,
+    MANUAL_BILL,
+    PAID,
+    PAID_AUTO,
+    PAID_CONFIRMED,
+    PAID_HELD,
+    PAID_UNDONE,
+    QUEUED,
+    UNPAID_STATUSES,
+    Customer,
+    CustomerEvent,
+    ImportBatch,
+    Invoice,
+    Message,
+    Receipt,
+    fiscal_year_of,
+)
+from app.payments import FULLY_PAID, apply_busy_paid, outstanding, record_fully_paid
 from app.reminders.engine import queue_new_bills
 
 COLUMN_ALIASES: dict[str, list[str]] = {
@@ -82,6 +102,8 @@ class ImportResult:
     busy_behind: list[str] = field(default_factory=list)
     # Bill PDFs queued to go to customers on WhatsApp (new, recent bills)
     bills_queued: int = 0
+    # Customers whose mobile in the file differs from the one in the app: (name, in the file, in the app)
+    phone_conflicts: list[tuple[str, str, str]] = field(default_factory=list)
 
 
 # ---------- parsing helpers ----------
@@ -258,10 +280,15 @@ def _find_customer(db: Session, code: str | None, name: str) -> Customer | None:
     return db.scalar(select(Customer).where(func.lower(Customer.name) == name.lower()))
 
 
-def _apply_customer_fields(customer: Customer, row: dict, get) -> None:
+def _apply_customer_fields(customer: Customer, row: dict, get, phone_conflicts: list | None = None) -> None:
     phone = normalize_phone(get(row, "phone"))
-    if phone:
+    if phone and not customer.phone:
         customer.phone = phone
+    elif phone and phone != customer.phone and phone_conflicts is not None:
+        # The owner may have corrected it in the app: never send reminders to the old number again
+        conflict = (customer.display_name, phone, customer.phone)
+        if conflict not in phone_conflicts:
+            phone_conflicts.append(conflict)
     for fld in ("area", "salesman"):
         v = _cell_text(get(row, fld))
         if v:
@@ -275,10 +302,11 @@ def import_customers(db: Session, filename: str, content: bytes) -> ImportResult
     """Party / account master export: fills in mobile numbers, area, salesman, credit days."""
     _, rows, cmap, header_line = read_table(filename, content, CUSTOMER_REQUIRED)
     get = _getter(cmap)
-    batch = ImportBatch(file_name=f"[customers] {filename}")
+    batch = ImportBatch(file_name=f"[customers] {filename}"[:255], kind=BATCH_CUSTOMERS)
     db.add(batch)
     db.flush()
     errors: list[str] = []
+    conflicts: list[tuple[str, str, str]] = []
     for line_no, row in enumerate(rows, start=header_line + 1):
         if row is None:
             continue
@@ -292,7 +320,7 @@ def import_customers(db: Session, filename: str, content: bytes) -> ImportResult
             db.add(customer)
         elif code and not customer.code:
             customer.code = code
-        _apply_customer_fields(customer, row, get)
+        _apply_customer_fields(customer, row, get, conflicts)
         if get(row, "phone") not in (None, "") and not normalize_phone(get(row, "phone")):
             errors.append(f"Row {line_no}: {name}: '{_cell_text(get(row, 'phone'))}' is not a valid mobile number")
         db.flush()
@@ -300,7 +328,7 @@ def import_customers(db: Session, filename: str, content: bytes) -> ImportResult
     batch.rows_failed = len(errors)
     batch.errors = "\n".join(errors) if errors else None
     db.commit()
-    return ImportResult(batch=batch, column_map=cmap, errors=errors)
+    return ImportResult(batch=batch, column_map=cmap, errors=errors, phone_conflicts=conflicts)
 
 
 # ---------- outstanding bills ----------
@@ -318,8 +346,14 @@ def import_outstanding(
     Paid amounts go through app.payments.apply_busy_paid, so a payment recorded in the app is
     never lowered by an upload that doesn't have it yet.
 
-    If full_outstanding_report is True, the file is treated as the complete list of unpaid bills:
-    any unpaid invoice in the database that is NOT in the file is marked paid.
+    If full_outstanding_report is True, the file is treated as the complete list of unpaid bills: unpaid
+    bills from Busy that are NOT in the file are marked paid. Because that can't be taken back by another
+    upload, it happens straight away only when every row was read and few bills are affected; otherwise
+    the batch waits ("held") for the owner to check the list and confirm (confirm_missing_paid). Either
+    way it can be undone (undo_missing_paid) while it is the latest upload.
+
+    A bill number that belongs to a different customer in the app is not moved: that row is an error.
+    A mobile number is only filled in when the app has none (a different one is listed, not copied).
     """
     today = today or clock.today()
     _, rows, cmap, header_line = read_table(filename, content, OUTSTANDING_REQUIRED)
@@ -327,12 +361,13 @@ def import_outstanding(
         raise ImportError_("Could not find a bill amount or pending/balance column in this file.")
     get = _getter(cmap)
 
-    batch = ImportBatch(file_name=filename)
+    batch = ImportBatch(file_name=filename[:255], kind=BATCH_BILLS)
     db.add(batch)
     db.flush()
     errors: list[str] = []
-    seen: set[tuple[str, str]] = set()  # (bill no, financial year)
+    conflicts: list[tuple[str, str, str]] = []
     behind: list[str] = []
+    open_before = len(_busy_unpaid(db))
     new_bills: list[Invoice] = []
     before = outstanding(db)  # to spot customers who become fully paid with this upload
     current_party: str | None = None
@@ -379,13 +414,19 @@ def import_outstanding(
                     customer = Customer(name=name, code=code)
                     db.add(customer)
                 customer.is_lead = False  # a lead with a bill is now a customer
-                _apply_customer_fields(customer, row, get)
+                _apply_customer_fields(customer, row, get, conflicts)
                 db.flush()
 
                 due = parse_date(get(row, "due_date")) or inv_date + timedelta(days=customer.credit_days or 0)
                 fy = fiscal_year_of(inv_date)
                 inv = db.scalar(select(Invoice).where(Invoice.invoice_no == invoice_no, Invoice.fiscal_year == fy))
                 first_seen = inv is None
+                if not first_seen and inv.customer_id != customer.id:
+                    # Never move a bill (its payments, its PDF) to another customer because of a file
+                    other = db.get(Customer, inv.customer_id)
+                    raise ImportError_(
+                        f"bill {invoice_no} is {other.display_name}'s in the app, but {name}'s in this file, so it was "
+                        "left as it is. If the party was renamed in Busy, rename the customer in the app to match.")
                 if first_seen:
                     inv = Invoice(invoice_no=invoice_no, fiscal_year=fy, customer=customer, amount_paid=Decimal("0"))
                     db.add(inv)
@@ -408,26 +449,22 @@ def import_outstanding(
                     behind.append(invoice_no)
                 if first_seen:
                     new_bills.append(inv)
-            seen.add((invoice_no, fy))
             batch.rows_ok += 1
         except (ImportError_, ValueError) as e:
             batch.rows_failed += 1
             errors.append(f"Row {line_no}: {e}")
 
     if full_outstanding_report and batch.rows_ok > 0:
-        stale = [
-            inv for inv in db.scalars(select(Invoice).where(Invoice.status.in_(UNPAID_STATUSES))).all()
-            if (inv.invoice_no, inv.fiscal_year) not in seen and inv.source_ref != MANUAL_BILL  # typed in, never in Busy
-        ]
-        for inv in stale:  # gone from Busy's outstanding list = paid in full
-            apply_busy_paid(db, inv, Decimal(inv.amount), batch, today, first_seen=False)
-        batch.marked_paid = len(stale)
+        db.flush()
+        missing = missing_bills(db, batch)
+        if missing and (batch.rows_failed or needs_check(len(missing), open_before)):
+            batch.paid_state, batch.held_paid = PAID_HELD, len(missing)  # the owner checks the list first
+        elif missing:
+            _mark_paid(db, batch, missing, today)
+            batch.paid_state = PAID_AUTO
 
     db.flush()
-    paid_in_batch = dict(db.execute(
-        select(Receipt.customer_id, func.sum(Receipt.amount)).where(Receipt.import_batch_id == batch.id, Receipt.source == IMPORT)
-        .group_by(Receipt.customer_id)).all())
-    record_fully_paid(db, before, before.keys(), paid_in_batch)
+    record_fully_paid(db, before, before.keys(), _paid_in_batch(db, batch), batch_id=batch.id)
 
     batch.errors = "\n".join(errors) if errors else None
     db.commit()
@@ -436,4 +473,128 @@ def import_outstanding(
 
         cancel_reorders(db, {inv.customer_id for inv in new_bills})
     queued = queue_new_bills(db, new_bills, datetime.combine(today, clock.now().time()))
-    return ImportResult(batch=batch, column_map=cmap, errors=errors, busy_behind=behind, bills_queued=len(queued))
+    return ImportResult(batch=batch, column_map=cmap, errors=errors, busy_behind=behind, bills_queued=len(queued),
+                        phone_conflicts=conflicts)
+
+
+# ---------- bills missing from a full upload: marked paid, checked first, or undone ----------
+
+MISSING_NOTE = "Not in the Busy upload: marked paid"  # on the receipts that step makes (so they can be undone)
+AUTO_MAX_BILLS = 5         # up to this many missing bills are marked paid without asking...
+AUTO_MAX_SHARE = 0.2       # ...or more, as long as they are at most this share of the open bills
+
+
+class BatchError(ValueError):
+    """Shown to the owner as-is."""
+
+
+def needs_check(missing: int, open_bills: int) -> bool:
+    """Too many bills would be marked paid to do it without the owner looking (a wrong report, a one-party export)."""
+    return missing > AUTO_MAX_BILLS and missing > open_bills * AUTO_MAX_SHARE
+
+
+def _busy_unpaid(db: Session) -> list[Invoice]:
+    return [inv for inv in db.scalars(select(Invoice).where(Invoice.status.in_(UNPAID_STATUSES))
+                                      .order_by(Invoice.customer_id, Invoice.due_date, Invoice.id)).all()
+            if inv.source_ref != MANUAL_BILL]  # typed into the app: Busy never lists them
+
+
+def missing_bills(db: Session, batch: ImportBatch) -> list[Invoice]:
+    """Unpaid bills from Busy that this upload doesn't have (every bill it read is tagged with it)."""
+    return [inv for inv in _busy_unpaid(db) if inv.source_ref != f"import:{batch.id}"]
+
+
+def _paid_in_batch(db: Session, batch: ImportBatch, only_missing: bool = False) -> dict[int, Decimal]:
+    q = (select(Receipt.customer_id, func.sum(Receipt.amount))
+         .where(Receipt.import_batch_id == batch.id, Receipt.source == IMPORT).group_by(Receipt.customer_id))
+    if only_missing:
+        q = q.where(Receipt.note == MISSING_NOTE)
+    return dict(db.execute(q).all())
+
+
+def _mark_paid(db: Session, batch: ImportBatch, bills: list[Invoice], today: date) -> None:
+    for inv in bills:  # gone from Busy's outstanding list = paid in full
+        apply_busy_paid(db, inv, Decimal(inv.amount), batch, today, first_seen=False, note=MISSING_NOTE)
+    batch.marked_paid = len(bills)
+
+
+def latest_bills_batch(db: Session) -> ImportBatch | None:
+    return db.scalar(select(ImportBatch).where(ImportBatch.kind == BATCH_BILLS).order_by(ImportBatch.id.desc()).limit(1))
+
+
+def _check_latest(db: Session, batch: ImportBatch) -> None:
+    latest = latest_bills_batch(db)
+    if latest is None or latest.id != batch.id:
+        raise BatchError("A newer bills upload came in after this one, so this one can't be changed any more.")
+
+
+def confirm_missing_paid(db: Session, batch: ImportBatch, today: date | None = None) -> int:
+    """The owner checked the list of a held upload: mark those bills paid now. Returns how many."""
+    if batch.paid_state != PAID_HELD:
+        raise BatchError("There is nothing waiting to be marked paid for this upload.")
+    _check_latest(db, batch)
+    today = today or clock.today()
+    bills = missing_bills(db, batch)
+    customer_ids = {inv.customer_id for inv in bills}
+    before = outstanding(db, customer_ids)
+    _mark_paid(db, batch, bills, today)
+    db.flush()
+    record_fully_paid(db, before, customer_ids, _paid_in_batch(db, batch, only_missing=True), batch_id=batch.id)
+    batch.paid_state, batch.held_paid = PAID_CONFIRMED, 0
+    db.commit()
+    return len(bills)
+
+
+@dataclass
+class Undone:
+    bills: int
+    thanks_cancelled: int
+    thanks_already_sent: int
+
+
+def marked_paid_bills(db: Session, batch: ImportBatch) -> list[Invoice]:
+    """The bills this upload marked paid because they weren't in its file."""
+    receipts = db.scalars(select(Receipt).where(Receipt.import_batch_id == batch.id, Receipt.source == IMPORT,
+                                                Receipt.note == MISSING_NOTE)).all()
+    return sorted({p.invoice for r in receipts for p in r.payments}, key=lambda i: (i.customer_id, i.due_date, i.id))
+
+
+def undo_missing_paid(db: Session, batch: ImportBatch, now: datetime | None = None) -> Undone:
+    """Put the bills this upload marked paid (for not being in its file) back as they were, and stop the
+    thank-you and reorder messages that made. Only for the latest bills upload."""
+    if batch.paid_state not in (PAID_AUTO, PAID_CONFIRMED):
+        raise BatchError("This upload didn't mark any missing bills paid.")
+    _check_latest(db, batch)
+    now = now or clock.now()
+    receipts = db.scalars(select(Receipt).where(Receipt.import_batch_id == batch.id, Receipt.source == IMPORT,
+                                                Receipt.note == MISSING_NOTE)).all()
+    customer_ids, bills = set(), 0
+    for r in receipts:
+        for p in r.payments:
+            inv = p.invoice
+            inv.amount_paid = max(Decimal(inv.amount_paid or 0) - Decimal(p.amount), Decimal(0))
+            inv.busy_paid = None  # the next upload says again what Busy has
+            if inv.status == PAID:
+                inv.status = "open"
+            inv.refresh_status()
+            bills += 1
+        customer_ids.add(r.customer_id)
+        db.delete(r)
+    db.flush()
+    owing = outstanding(db, customer_ids)
+    cancelled = sent = 0
+    events = db.scalars(select(CustomerEvent).where(CustomerEvent.import_batch_id == batch.id, CustomerEvent.kind == FULLY_PAID,
+                                                    CustomerEvent.customer_id.in_(customer_ids))).all()
+    for ev in events:
+        if owing.get(ev.customer_id, Decimal(0)) <= 0:
+            continue  # paid off by the bills the file did list: still true
+        ev.handled_at = ev.handled_at or now  # never turned into messages now
+        for m in db.scalars(select(Message).where(Message.idempotency_key.in_([f"thanks:{ev.id}", f"reorder:{ev.id}"]))):
+            if m.status == QUEUED:
+                m.status, m.error = CANCELLED, "The upload that marked their bills paid was undone"
+                cancelled += 1
+            elif m.status != CANCELLED:
+                sent += 1
+    batch.paid_state, batch.marked_paid = PAID_UNDONE, 0
+    db.commit()
+    return Undone(bills=bills, thanks_cancelled=cancelled, thanks_already_sent=sent)

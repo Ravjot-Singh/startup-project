@@ -140,21 +140,38 @@ def _tokens(stem: str) -> set[str]:
     return out
 
 
+MIN_TOKEN_DIGITS = 3  # a short number inside a longer name ("copy 2", "-26") is never taken for a bill number
+
+
+def _same_number(no: str, token: str) -> bool:
+    return no == token or (no.isdigit() and token.isdigit() and no.lstrip("0") == token.lstrip("0") != "")
+
+
 def find_bill_for_file(filename: str, invoices: list[Invoice]) -> tuple[Invoice | None, str | None]:
-    """Which bill a Busy PDF belongs to, from its file name ('INV1001.pdf', 'Sales Bill 1001 Sharma.pdf'...)."""
+    """Which bill a Busy PDF belongs to, from its file name ('INV1001.pdf', 'Sales Bill 1001 Sharma.pdf'...).
+
+    The whole name being the bill number wins. Otherwise one word of the name must be the number of
+    exactly one bill (short numbers only count as the whole name), so a PDF is never attached to the
+    wrong customer's bill: anything unclear is reported instead, to be renamed.
+    """
     stem = filename.rsplit(".", 1)[0]
     whole, tokens = _norm(stem), _tokens(stem)
-    hits = []
-    for inv in invoices:
-        no = _norm(inv.invoice_no)
-        if not no:
-            continue
-        if whole == no or no in tokens or (no.isdigit() and no.lstrip("0") in tokens):
-            hits.append(inv)
+    numbered = [(inv, _norm(inv.invoice_no)) for inv in invoices if _norm(inv.invoice_no)]
+    hits = [inv for inv, no in numbered if _same_number(no, whole)]
     if not hits:
+        long_tokens = {t for t in tokens if len(t.lstrip("0") or t) >= MIN_TOKEN_DIGITS}
+        hits = [inv for inv, no in numbered if any(_same_number(no, t) for t in long_tokens)]
+        numbers = {_norm(i.invoice_no).lstrip("0") for i in hits}
+        if len(numbers) > 1:
+            return None, ("could be more than one bill (" + ", ".join(sorted({i.invoice_no for i in hits})) +
+                          "): rename it to just the bill number")
+    if not hits:
+        short = sorted({inv.invoice_no for inv, no in numbered for t in tokens if _same_number(no, t)})
+        if short:
+            return None, f"the number in the name is short ({', '.join(short)}): rename the file to just the bill number, e.g. {short[0]}.pdf"
         return None, "no bill with that number"
     latest_fy = max(i.fiscal_year for i in hits)
-    hits = [i for i in hits if i.fiscal_year == latest_fy]  # same number in older years: the newest bill
+    hits = [i for i in hits if i.fiscal_year == latest_fy]  # Busy restarts numbers each April: the newest year's bill
     if len({i.id for i in hits}) > 1:
         return None, "matches more than one bill: " + ", ".join(sorted(i.invoice_no for i in hits))
     return hits[0], None

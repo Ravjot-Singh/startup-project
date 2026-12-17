@@ -8,12 +8,16 @@
 
 {% if error %}<div class="alert error" role="alert"><strong>That file couldn't be read.</strong> {{ error }}</div>{% endif %}
 {% if result %}
-<div class="alert {{ 'warn' if result.errors else 'ok' }}" role="status">
+<div class="alert {{ 'warn' if result.errors or result.batch.paid_state == 'held' or result.phone_conflicts else 'ok' }}" role="status">
   {% if kind == 'customers' %}
   <strong>Updated {{ result.batch.rows_ok }} customers.</strong>
   {% else %}
   <strong>Updated {{ result.batch.rows_ok }} bills.</strong>
-  {% if result.batch.marked_paid %}{{ result.batch.marked_paid }} older bill{{ 's' if result.batch.marked_paid != 1 }} marked paid.{% endif %}
+  {% if result.batch.marked_paid %}{{ result.batch.marked_paid }} older bill{{ 's' if result.batch.marked_paid != 1 }} marked paid
+    (<a href="/import/{{ result.batch.id }}">see which, or undo</a>).{% endif %}
+  {% if result.batch.paid_state == 'held' %}<p><strong>{{ result.batch.held_paid }} unpaid bill{{ 's are' if result.batch.held_paid != 1 else ' is' }} not in this file
+    and {{ 'were' if result.batch.held_paid != 1 else 'was' }} not marked paid yet.</strong>
+    <a href="/import/{{ result.batch.id }}">Check the list and confirm</a>.</p>{% endif %}
   {% if result.bills_queued %}{{ result.bills_queued }} new bill{{ 's go' if result.bills_queued != 1 else ' goes' }} to customers on WhatsApp in about 30 minutes:
     upload Busy's PDFs below before then to send those.{% endif %}
   {% endif %}
@@ -21,6 +25,10 @@
   {% if result.busy_behind %}<p class="small">Payments you recorded here aren't in Busy yet for bill{{ 's' if result.busy_behind | length != 1 }}
     {{ result.busy_behind[:10] | join(', ') }}{% if result.busy_behind | length > 10 %} and {{ result.busy_behind | length - 10 }} more{% endif %}.
     Your figures are kept; enter the payments in Busy when you can.</p>{% endif %}
+  {% if result.phone_conflicts %}<p class="small">The mobile number in the file is different from the one in the app for
+    {{ result.phone_conflicts | length }} customer{{ 's' if result.phone_conflicts | length != 1 }}. The app's number is kept:
+    {% for name, in_file, in_app in result.phone_conflicts[:10] %}{{ name }} (file {{ in_file }}, app {{ in_app }}){{ ', ' if not loop.last }}{% endfor %}{% if result.phone_conflicts | length > 10 %} and {{ result.phone_conflicts | length - 10 }} more{% endif %}.
+    Change a number on the customer's page if the file is right.</p>{% endif %}
   <details>
     <summary class="small">Details</summary>
     <p class="small muted">Columns used: {% for k, v in result.column_map.items() %}{{ k }} ← “{{ v }}”{{ ', ' if not loop.last }}{% endfor %}</p>
@@ -94,10 +102,11 @@
     <li>
       <span class="item-icon">{{ ui.icon('file') }}</span>
       <div class="grow">
-        <div class="title">{{ b.file_name }}</div>
-        <div class="muted small">{{ b.created_at | when(today) }} {{ b.created_at.strftime('%H:%M') }} · {{ b.rows_ok }} rows read{% if b.marked_paid %} · {{ b.marked_paid }} marked paid{% endif %}</div>
+        <div class="title">{% if b.kind == 'bills' %}<a href="/import/{{ b.id }}">{{ b.file_name }}</a>{% else %}{{ b.file_name }}{% endif %}</div>
+        <div class="muted small">{{ b.created_at | when(today) }} {{ b.created_at.strftime('%H:%M') }} · {{ b.rows_ok }} rows read{% if b.marked_paid %} · {{ b.marked_paid }} marked paid{% endif %}{% if b.paid_state == 'undone' %} · marked paid, then undone{% endif %}</div>
       </div>
-      {% if b.rows_failed %}<span class="badge warn end">{{ b.rows_failed }} not read</span>{% else %}<span class="badge ok end">OK</span>{% endif %}
+      {% if b.paid_state == 'held' %}<a class="badge warn end" href="/import/{{ b.id }}">Check {{ b.held_paid }} bills</a>
+      {% elif b.rows_failed %}<span class="badge warn end">{{ b.rows_failed }} not read</span>{% else %}<span class="badge ok end">OK</span>{% endif %}
     </li>
     {% endfor %}
   </ul>

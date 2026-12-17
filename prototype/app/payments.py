@@ -11,10 +11,10 @@
 """
 
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -32,6 +32,8 @@ from app.models import (
 )
 
 CENT = Decimal("0.01")
+TOLERANCE = Decimal("0.001")  # SQLite compares numbers as floats: 0.10 + 0.20 must still fit in 0.30
+DUPLICATE_WINDOW = timedelta(seconds=90)  # the same payment entered twice this quickly is a double tap
 FULLY_PAID = "fully_paid"
 MODES = {"cash": "Cash", "upi": "UPI", "cheque": "Cheque", "bank": "Bank transfer"}
 
@@ -78,9 +80,10 @@ def customer_credit(db: Session, customer_id: int) -> Decimal:
 
 
 def record_fully_paid(db: Session, before: dict[int, Decimal], customer_ids: Iterable[int],
-                      amounts: dict[int, Decimal] | None = None) -> list[int]:
+                      amounts: dict[int, Decimal] | None = None, batch_id: int | None = None) -> list[int]:
     """Add a 'fully_paid' event for each customer who owed money before and owes nothing now.
-    amounts: the payment that cleared each customer's dues (shown in the thank-you message)."""
+    amounts: the payment that cleared each customer's dues (shown in the thank-you message).
+    batch_id: the Busy upload that cleared them, if one did."""
     ids = [cid for cid in set(customer_ids) if before.get(cid, Decimal(0)) > 0]
     if not ids:
         return []
@@ -88,7 +91,7 @@ def record_fully_paid(db: Session, before: dict[int, Decimal], customer_ids: Ite
     after = outstanding(db, ids)
     cleared = [cid for cid in ids if after.get(cid, Decimal(0)) <= 0]
     for cid in cleared:
-        db.add(CustomerEvent(customer_id=cid, kind=FULLY_PAID, amount=(amounts or {}).get(cid)))
+        db.add(CustomerEvent(customer_id=cid, kind=FULLY_PAID, amount=(amounts or {}).get(cid), import_batch_id=batch_id))
     return cleared
 
 
@@ -121,9 +124,24 @@ def _allocate(db: Session, receipt: Receipt, customer: Customer, allocations: di
             raise PaymentError(f"Bill {inv.invoice_no} is already paid")
         if amt > inv.balance:
             raise PaymentError(f"Bill {inv.invoice_no} only has ₹{inv.balance:,.2f} left; you entered ₹{amt:,.2f}")
+        _add_paid(db, inv, amt)
         db.add(Payment(receipt=receipt, invoice=inv, amount=amt))
-        inv.amount_paid = Decimal(inv.amount_paid or 0) + amt
-        inv.refresh_status()
+
+
+def _add_paid(db: Session, inv: Invoice, amt: Decimal) -> None:
+    """Add to a bill's paid amount in the database itself, and only while it still owes that much: two
+    requests at the same moment (a double tap, a pay-link payment while the owner marks the bill paid)
+    can't both pay the same balance."""
+    done = db.execute(
+        update(Invoice)
+        .where(Invoice.id == inv.id, Invoice.status.in_(OWING_STATUSES), Invoice.amount_paid + amt <= Invoice.amount + TOLERANCE)
+        .values(amount_paid=Invoice.amount_paid + amt)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    db.refresh(inv, ["amount_paid", "status"])
+    if done != 1:
+        raise PaymentError(f"Bill {inv.invoice_no} was paid just now; nothing was recorded twice. Check its balance.")
+    inv.refresh_status()
 
 
 def _clean_allocations(allocations: dict[int, Decimal | None]) -> dict[int, Decimal]:
@@ -139,6 +157,7 @@ def record_payment(
     note: str | None = None,
     allocations: dict[int, Decimal | None] | None = None,
     commit: bool = True,
+    check_duplicate: bool = True,
 ) -> Receipt:
     """Money received by the owner, split across the bills they chose. The rest becomes credit."""
     if amount is None or amount <= 0:
@@ -148,6 +167,9 @@ def record_payment(
     allocs = _clean_allocations(allocations or {})
     if sum(allocs.values(), Decimal(0)) > amount:
         raise PaymentError(f"The bills add up to more than the ₹{amount:,.2f} received")
+    if check_duplicate and _just_recorded(db, customer, amount, received_on, mode, allocs):
+        raise PaymentError(f"₹{amount:,.2f} from {customer.display_name} was recorded a moment ago, so this looks like "
+                           "a second tap. If they really paid twice, wait a minute and enter it again.")
     before = outstanding(db, [customer.id])
     receipt = Receipt(customer=customer, amount=amount, received_on=received_on, mode=mode, note=note or None, source=MANUAL)
     db.add(receipt)
@@ -156,6 +178,18 @@ def record_payment(
     if commit:
         db.commit()
     return receipt
+
+
+def _just_recorded(db: Session, customer: Customer, amount: Decimal, received_on: date, mode: str,
+                   allocs: dict[int, Decimal]) -> bool:
+    """The very same payment (amount, date, mode and bills) was entered moments ago: a double tap or a resubmit."""
+    from app import clock
+
+    recent = db.scalars(select(Receipt).where(
+        Receipt.customer_id == customer.id, Receipt.amount == amount, Receipt.received_on == received_on,
+        Receipt.mode == mode, Receipt.source == MANUAL, Receipt.created_at >= clock.now() - DUPLICATE_WINDOW)).all()
+    want = {(iid, Decimal(a).quantize(CENT)) for iid, a in allocs.items()}
+    return any({(p.invoice_id, Decimal(p.amount).quantize(CENT)) for p in r.payments} == want for r in recent)
 
 
 def apply_credit(db: Session, customer: Customer, allocations: dict[int, Decimal | None]) -> Decimal:
@@ -199,7 +233,8 @@ def undo_receipt(db: Session, receipt: Receipt) -> None:
 
 # ---------- Busy uploads ----------
 
-def apply_busy_paid(db: Session, inv: Invoice, busy_paid: Decimal, batch: ImportBatch, today: date, first_seen: bool) -> Decimal:
+def apply_busy_paid(db: Session, inv: Invoice, busy_paid: Decimal, batch: ImportBatch, today: date, first_seen: bool,
+                    note: str | None = None) -> Decimal:
     """Bring a bill in line with what Busy says was paid, without ever lowering a payment.
 
     Returns the amount added. On the first upload of a bill, Busy's paid amount is history, not
@@ -209,7 +244,7 @@ def apply_busy_paid(db: Session, inv: Invoice, busy_paid: Decimal, batch: Import
     inv.busy_paid = busy_paid
     extra = busy_paid - Decimal(inv.amount_paid or 0)
     if extra > 0:
-        receipt = Receipt(customer_id=inv.customer_id, amount=extra, received_on=today, mode="busy",
+        receipt = Receipt(customer_id=inv.customer_id, amount=extra, received_on=today, mode="busy", note=note,
                           source=OPENING if first_seen else IMPORT, import_batch_id=batch.id)
         db.add(receipt)
         db.add(Payment(receipt=receipt, invoice=inv, amount=extra))

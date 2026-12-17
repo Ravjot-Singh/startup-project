@@ -13,6 +13,16 @@ page**, and use the back link at the top to return.
    bill-wise outstanding (receivables) report to Excel and upload it under *Outstanding bills (upload
    daily)*. If it is the full list, tick *This is the full list*: bills that aren't in it any more are marked
    paid.
+
+   If many bills would be marked paid at once (more than 5, and more than a fifth of what's open), or a row
+   of the file couldn't be read, nothing is marked paid yet: the upload shows **Check N bills**. Open it,
+   look at the list, and press **Yes, mark these paid** only if those bills really were paid. A wrong
+   report (one party only, a sales register) would otherwise make everyone look paid. Marked paid by
+   mistake? Open the latest upload and press **Undo**: the bills are unpaid again and any thank-you that
+   hasn't gone out is stopped.
+
+   An upload never changes a phone number you already have. If Busy has a different one, it's listed after
+   the upload so you can check.
 2. **Open Today.** The top shows money collected this week, what is due now and what is overdue.
    **Needs you** lists the only things that wait for you:
    - replies from customers;
@@ -225,6 +235,8 @@ The full setup and a short demo script are in `docs/demo-channels.md`.
   paused, or have no number. Their **Messages** page shows "Not sent" with the reason.
 - **"Failed: not on WhatsApp".** That number has no WhatsApp. Correct the number on the customer's **Contact details** page,
   or phone them.
-- **Amounts look wrong.** Check the last upload (Settings → Busy uploads), and the payments on the customer's
-  page.
+- **Amounts look wrong.** Check the last upload (Settings → Busy uploads): open it to see which bills it
+  marked paid, and **Undo** if that was wrong. Then check the payments on the customer's page.
+- **A bill PDF wasn't attached.** The upload says why. Rename the file to just the bill number (e.g.
+  `1001.pdf`) and upload it again.
 - **Anything else.** Press **Pause all sending** first, then look. Nothing goes out while it is paused.

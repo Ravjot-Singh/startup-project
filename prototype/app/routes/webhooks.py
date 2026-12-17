@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app import config
 from app.db import get_db
-from app.models import FAILED, Customer, InboundMessage, Message
+from app.models import FAILED, MSG_SENDING, Customer, InboundMessage, Message
 from app.whatsapp.templates import MARKETING_STOP_WORDS, START_WORDS, STOP_WORDS
 
 router = APIRouter(prefix="/webhooks")
@@ -94,6 +94,10 @@ def handle_waweb(db: Session, event: dict) -> None:
             return
         new = event.get("status")
         if new == "failed":
+            if msg.status != MSG_SENDING:
+                # already reported sent/delivered (or given up on): a late "failed" must not queue it again,
+                # or the customer could get it twice
+                return
             msg.error = event.get("error") or "WhatsApp demo number could not send it"
             # not sent at all: try again on a later tick (the router may pick another channel), up to the limit
             msg.status = FAILED if (msg.attempts or 0) >= MAX_ATTEMPTS else QUEUED

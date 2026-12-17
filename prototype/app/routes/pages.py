@@ -20,6 +20,7 @@ from app.dashboard import build_today, sending_status
 from app.db import get_db
 from app.importers.outstanding import ImportError_, import_customers, import_outstanding, normalize_phone
 from app.models import (
+    PAID_HELD,
     BASES,
     BASIS_BILL,
     BASIS_DUE,
@@ -309,7 +310,11 @@ def undo_payment(rid: int, request: Request, db: Session = Depends(get_db), user
 @router.post("/customers/{cid}/send-now")
 def send_reminder_now(cid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
     c = db.get(Customer, cid) or _404()
-    msg = engine.send_now(db, get_provider(db), c)
+    try:
+        msg = engine.send_now(db, get_provider(db), c)
+    except engine.ScheduleError as e:
+        flash(request, f"Not sent again: {e}.", "warn")
+        return redirect(safe_next(request.query_params.get("next"), f"/customers/{cid}/messages"))
     if msg.is_sent:
         flash(request, f"Reminder sent to {c.display_name} for ₹{ui.inr(msg.amount_due)}.")
     elif msg.status == MSG_SENDING:
@@ -385,7 +390,11 @@ def bill_pdf_view(iid: int, db: Session = Depends(get_db), user: str = Depends(r
 @router.post("/invoices/{iid}/send")
 def send_bill(iid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
     inv = db.get(Invoice, iid) or _404()
-    msg = engine.send_bill_now(db, get_provider(db), inv)
+    try:
+        msg = engine.send_bill_now(db, get_provider(db), inv)
+    except engine.ScheduleError as e:
+        flash(request, f"Bill {inv.invoice_no} not sent again: {e}.", "warn")
+        return redirect(f"/customers/{inv.customer_id}/bills")
     if msg.is_sent:
         flash(request, f"Bill {inv.invoice_no} sent to {inv.customer.display_name}.")
     elif msg.status == MSG_SENDING:
@@ -908,6 +917,63 @@ async def import_customers_upload(
     request: Request, file: UploadFile = File(...), db: Session = Depends(get_db), user: str = Depends(require_login)
 ):
     return await _run_import(request, db, file, import_customers, "customers")
+
+
+# ---------- one upload: check bills before they are marked paid, or undo it ----------
+
+def _batch(db: Session, bid: int) -> ImportBatch:
+    return db.get(ImportBatch, bid) or _404()
+
+
+@router.get("/import/{bid:int}", response_class=HTMLResponse)
+def import_batch_page(bid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    from app.importers import outstanding as imp
+
+    batch = _batch(db, bid)
+    held = batch.paid_state == PAID_HELD
+    bills = imp.missing_bills(db, batch) if held else imp.marked_paid_bills(db, batch)
+    latest = imp.latest_bills_batch(db)
+    return render(request, "import_batch.html", {
+        "b": batch, "bills": bills, "total": sum((i.balance if held else i.amount for i in bills), Decimal(0)),
+        "held": held, "is_latest": latest is not None and latest.id == batch.id,
+        "errors": (batch.errors or "").splitlines(), "auto_max": imp.AUTO_MAX_BILLS,
+    })
+
+
+@router.post("/import/{bid:int}/mark-paid")
+def import_batch_mark_paid(bid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    from app.importers import outstanding as imp
+
+    batch = _batch(db, bid)
+    try:
+        n = imp.confirm_missing_paid(db, batch)
+    except imp.BatchError as e:
+        db.rollback()
+        flash(request, str(e), "error")
+    else:
+        flash(request, f"Marked {n} bill{'s' if n != 1 else ''} paid. If that was a mistake, undo it below.")
+    return redirect(f"/import/{bid}")
+
+
+@router.post("/import/{bid:int}/undo-paid")
+def import_batch_undo_paid(bid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
+    from app.importers import outstanding as imp
+
+    batch = _batch(db, bid)
+    try:
+        u = imp.undo_missing_paid(db, batch)
+    except imp.BatchError as e:
+        db.rollback()
+        flash(request, str(e), "error")
+    else:
+        text = f"Undone: {u.bills} bill{'s are' if u.bills != 1 else ' is'} unpaid again."
+        if u.thanks_cancelled:
+            text += f" {u.thanks_cancelled} thank-you or reorder message{'s' if u.thanks_cancelled != 1 else ''} won't go out."
+        if u.thanks_already_sent:
+            text += (f" {u.thanks_already_sent} had already gone out; you may want to tell "
+                     f"{'those customers' if u.thanks_already_sent != 1 else 'that customer'}.")
+        flash(request, text, "warn" if u.thanks_already_sent else "ok")
+    return redirect(f"/import/{bid}")
 
 
 MAX_PDF_FILES = 200

@@ -3,7 +3,7 @@
 import hashlib
 import hmac
 import json
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import httpx
@@ -60,7 +60,7 @@ def test_a_link_is_made_when_sent_and_reused_for_the_same_amount(db, rzp):
     assert body["amount"] == 150000 and body["currency"] == "INR" and body["notify"] == {"sms": False, "email": False}
     assert body["callback_url"].endswith("/pay/return") and body["callback_method"] == "get"
     assert body["customer"]["contact"] == "+919876543210" and len(body["reference_id"]) <= 40
-    second = send_now(db, get_provider(db), c)
+    second = send_now(db, get_provider(db), c, now=clock.now() + timedelta(minutes=3))  # past the repeat guard
     assert "https://rzp.io/i/t1" in second.message_preview and len(rzp.made) == 1  # test mode allows few links
     link = db.query(PayLink).one()
     assert (link.external_id, link.amount, link.message_id) == ("plink_1", Decimal(1500), first.id)

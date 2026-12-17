@@ -306,7 +306,7 @@ def test_send_now_ignores_pause_and_sending_hours_but_not_opt_out(db):
     assert msg.is_sent and msg.kind == "manual" and len(p.sent) == 1
     c.whatsapp_opt_in = False
     db.commit()
-    msg = send_now(db, p, c, now=NOON)
+    msg = send_now(db, p, c, now=datetime(2026, 11, 10, 22, 35))  # past the 2-minute repeat guard
     assert msg.status == "skipped" and len(p.sent) == 1
 
 

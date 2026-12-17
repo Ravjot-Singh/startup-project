@@ -56,7 +56,9 @@ __all__ = ["PAYLINK_RAZORPAY", "PAYLINK_UPI", "RazorpayError", "link_for", "text
 
 
 class RazorpayError(Exception):
-    pass
+    def __init__(self, message: str, unreachable: bool = False):
+        super().__init__(message)
+        self.unreachable = unreachable  # Razorpay itself is down or busy (not a problem with one link)
 
 
 def _auth() -> tuple[str, str]:
@@ -75,14 +77,17 @@ def _request(method: str, path: str, json: dict | None = None) -> dict:
     try:
         r = httpx.request(method, API + path, json=json, auth=_auth(), timeout=TIMEOUT)
     except httpx.HTTPError as e:
-        raise RazorpayError(f"Razorpay couldn't be reached ({e.__class__.__name__})") from e
+        raise RazorpayError(f"Razorpay couldn't be reached ({e.__class__.__name__})", unreachable=True) from e
     if r.status_code >= 400:
         try:
             why = r.json().get("error", {}).get("description") or r.text[:200]
         except ValueError:
             why = r.text[:200]
-        raise RazorpayError(f"Razorpay said: {why}")
-    return r.json()
+        raise RazorpayError(f"Razorpay said: {why}", unreachable=r.status_code >= 500 or r.status_code == 429)
+    try:
+        return r.json()
+    except ValueError:
+        raise RazorpayError("Razorpay sent an answer that isn't JSON", unreachable=True) from None
 
 
 # ---------- making links ----------
@@ -203,10 +208,16 @@ def check(db: Session, link: PayLink, now: datetime | None = None, data: dict | 
         known = set(filter(None, (link.payment_ids or "").split(",")))
         fresh = [i for i in ids if i not in known]
         customer = db.get(Customer, link.customer_id)
-        receipt = payments.record_payment(
-            db, customer, new, now.date(), "upi",
-            f"{RECEIPT_NOTE} · {', '.join(fresh) or link.external_id}"[:200],
-            payments.oldest_first(db, customer, new), commit=False)
+        try:
+            receipt = payments.record_payment(
+                db, customer, new, now.date(), "upi",
+                f"{RECEIPT_NOTE} · {', '.join(fresh) or link.external_id}"[:200],
+                payments.oldest_first(db, customer, new), commit=False, check_duplicate=False)
+        except payments.PaymentError:
+            # A bill was paid another way at this very moment: put everything back; the next check splits it again
+            db.rollback()
+            db.refresh(link)
+            return Checked(link, Decimal(0))
         link.payment_ids = ",".join(sorted(known | set(fresh)))[:500]
         if link.status == LINK_PAID:
             link.paid_at = now
@@ -245,13 +256,18 @@ def check_open(db: Session, customer_id: int | None = None, now: datetime | None
     if not config.razorpay_on():
         return Decimal(0)
     total = Decimal(0)
-    for link in open_links(db, customer_id, now):
+    for link_id, external_id in [(lk.id, lk.external_id) for lk in open_links(db, customer_id, now)]:
         try:
-            total += check(db, link, now).recorded
+            total += check(db, db.get(PayLink, link_id), now).recorded
         except RazorpayError as e:
             db.rollback()
-            log.warning("Checking pay link %s: %s", link.external_id, e)
-            break  # Razorpay unreachable: try again next tick
+            log.warning("Checking pay link %s: %s", external_id, e)
+            if e.unreachable:
+                break  # Razorpay down or busy: try them all again next tick
+            # Something wrong with this one link (e.g. deleted on Razorpay): the others are still checked
+        except Exception:
+            db.rollback()
+            log.exception("Checking pay link %s failed", external_id)
     return total
 
 

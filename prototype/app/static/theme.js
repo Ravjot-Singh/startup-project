@@ -32,3 +32,19 @@
   document.querySelectorAll('input[name="theme"]').forEach(r => { r.checked = r.value === saved() })
   label()
 })()
+
+// A form that saves something can't be sent twice by a double tap: its buttons are switched off just after
+// the press (after, so the pressed button's value still goes with the form), and on again if the page is
+// shown from the back button or nothing happened within a few seconds. Buttons the page itself switched off
+// are left alone. (The leading ; keeps this from running into the block above.)
+;(() => {
+  const unlock = root => root.querySelectorAll('[data-locked]').forEach(b => { b.disabled = false; b.removeAttribute('data-locked') })
+  document.addEventListener('submit', e => {
+    const form = e.target
+    if (e.defaultPrevented || (form.method || '').toLowerCase() !== 'post') return
+    const buttons = [...form.querySelectorAll('button:not([type="button"]), input[type="submit"]')].filter(b => !b.disabled)
+    setTimeout(() => buttons.forEach(b => { b.disabled = true; b.setAttribute('data-locked', '') }), 0)
+    setTimeout(() => unlock(form), 8000)
+  })
+  window.addEventListener('pageshow', e => { if (e.persisted) unlock(document) })
+})()

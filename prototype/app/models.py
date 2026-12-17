@@ -188,6 +188,8 @@ class CustomerEvent(Base):
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
     kind: Mapped[str] = mapped_column(String(40), index=True)
     amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))  # e.g. the payment that cleared the dues
+    # The Busy upload that caused it, so undoing that upload's "marked paid" can take it back
+    import_batch_id: Mapped[int | None] = mapped_column(ForeignKey("import_batches.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     handled_at: Mapped[datetime | None] = mapped_column(DateTime)
 
@@ -319,14 +321,25 @@ class InboundMessage(Base):
     customer: Mapped[Customer | None] = relationship()
 
 
+# ImportBatch.paid_state: what a full outstanding upload did with unpaid bills missing from its file
+PAID_AUTO = "auto"            # few enough, and every row read: marked paid straight away
+PAID_HELD = "held"            # waiting for the owner to check the list and confirm
+PAID_CONFIRMED = "confirmed"  # the owner confirmed: marked paid
+PAID_UNDONE = "undone"        # marked paid, then the owner undid it
+BATCH_BILLS, BATCH_CUSTOMERS = "bills", "customers"
+
+
 class ImportBatch(Base):
     __tablename__ = "import_batches"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), default=BATCH_BILLS, server_default=BATCH_BILLS)
     file_name: Mapped[str] = mapped_column(String(255))
     rows_ok: Mapped[int] = mapped_column(Integer, default=0)
     rows_failed: Mapped[int] = mapped_column(Integer, default=0)
     marked_paid: Mapped[int] = mapped_column(Integer, default=0)
+    paid_state: Mapped[str | None] = mapped_column(String(10))  # None: not a full list, or nothing missing
+    held_paid: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # bills waiting in a "held" check
     errors: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 

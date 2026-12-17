@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Upload · {{ b.file_name }}{% endblock %}
+{% block content %}
+{% import "_ui.html" as ui %}
+<a class="back" href="/import">{{ ui.icon('arrow-left') }} Upload from Busy</a>
+<div class="page-head">
+  <div>
+    <h1>{{ b.file_name }}</h1>
+    <p class="muted">{{ b.created_at | when(today) }} {{ b.created_at.strftime('%H:%M') }} · {{ b.rows_ok }} row{{ 's' if b.rows_ok != 1 }} read{% if b.rows_failed %} · {{ b.rows_failed }} not read{% endif %}</p>
+  </div>
+</div>
+
+{% if held %}
+<section class="card" aria-labelledby="check">
+  <div class="card-head">
+    <h2 id="check">{{ ui.icon('alert') }}Check before these are marked paid</h2>
+    <span class="badge warn">Waiting for you</span>
+  </div>
+  <p>{{ bills | length }} unpaid bill{{ 's' if bills | length != 1 }} (₹{{ total | inr }}) {{ 'are' if bills | length != 1 else 'is' }} not in this file.
+    Normally that means they were paid, but they were <strong>not marked paid yet</strong> because
+    {% if b.rows_failed %}{{ b.rows_failed }} row{{ 's' if b.rows_failed != 1 }} of the file couldn't be read: those bills may be among them.
+    {% else %}that is a lot of bills for one day (more than {{ auto_max }} and over a fifth of all open bills).{% endif %}</p>
+  <p class="muted small">Was this the full outstanding report for all parties? A one-party report, a sales register or a day book
+    would make every other bill look paid. If in doubt, export the full report from Busy and upload it again.</p>
+  {% if is_latest %}
+  <form method="post" action="/import/{{ b.id }}/mark-paid" class="section">{{ csrf_input(request) }}
+    <button class="sun">{{ ui.icon('check') }} Yes, mark these {{ bills | length }} paid</button>
+  </form>
+  {% else %}
+  <p class="muted small">A newer bills upload came in after this one, so this list can't be confirmed any more.</p>
+  {% endif %}
+</section>
+{% elif b.paid_state in ('auto', 'confirmed') %}
+<section class="card" aria-labelledby="done">
+  <h2 id="done">{{ ui.icon('check') }}Marked paid because they weren't in this file</h2>
+  <p>{{ bills | length }} bill{{ 's' if bills | length != 1 }} (₹{{ total | inr }}){% if b.paid_state == 'confirmed' %}, after you checked the list{% endif %}.</p>
+  {% if is_latest and bills %}
+  <form method="post" action="/import/{{ b.id }}/undo-paid" class="section">{{ csrf_input(request) }}
+    <button class="secondary">{{ ui.icon('arrow-left') }} Undo: make them unpaid again</button>
+  </form>
+  <p class="muted small">Thank-you and reorder messages this caused are stopped if they haven't gone out yet.</p>
+  {% elif bills %}
+  <p class="muted small">A newer bills upload came in after this one, so this can't be undone here any more.</p>
+  {% endif %}
+</section>
+{% elif b.paid_state == 'undone' %}
+<div class="alert ok" role="status">The bills this upload marked paid were made unpaid again.</div>
+{% endif %}
+
+{% if bills %}
+<section class="card section" aria-labelledby="list">
+  <h2 id="list">{{ ui.icon('list') }}The bills</h2>
+  <ul class="list">
+    {% for inv in bills[:300] %}
+    <li>
+      <div class="grow">
+        <div class="title"><a href="/customers/{{ inv.customer_id }}/bills">{{ inv.customer.display_name }}</a></div>
+        <div class="muted small">Bill {{ inv.invoice_no }} · {{ inv.invoice_date | when(today) }}</div>
+      </div>
+      <span class="end">₹{{ (inv.balance if held else inv.amount) | inr }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if bills | length > 300 %}<p class="muted small">and {{ bills | length - 300 }} more.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if errors %}
+<section class="card section" aria-labelledby="rows">
+  <h2 id="rows">{{ ui.icon('alert') }}Rows that couldn't be read</h2>
+  <ul class="small">{% for e in errors[:50] %}<li>{{ e }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}
