@@ -6,7 +6,7 @@
 <div class="page-head">
   <div>
     <h1>Promotions</h1>
-    <p class="muted">Send your catalogue or an offer to customers and leads who agreed to receive them.</p>
+    <p class="muted">Send your catalogue PDF or an offer photo to customers and leads.</p>
   </div>
   <a class="btn sun" href="/promotions/new">{{ ui.icon('sparkle') }} New promotion</a>
 </div>
@@ -20,12 +20,12 @@
   <div class="kpi">
     <div class="label">{{ ui.icon('user') }}Leads</div>
     <div class="value">{{ leads }}</div>
-    <div class="hint">people who agreed to offers</div>
+    <div class="hint">not customers yet</div>
   </div>
   <div class="kpi">
-    <div class="label">{{ ui.icon('box') }}Products</div>
-    <div class="value">{{ products }}</div>
-    <div class="hint">{{ catalogues | length }} catalogue{{ 's' if catalogues | length != 1 }} ready to send</div>
+    <div class="label">{{ ui.icon('file') }}Catalogues</div>
+    <div class="value">{{ catalogues | length }}</div>
+    <div class="hint">{% if current %}Current: {{ current.filename }}{% else %}<a href="/catalogues">Upload one</a>{% endif %}</div>
   </div>
 </section>
 
@@ -50,7 +50,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  {% call ui.empty('promo', 'No promotions yet.') %}{% if not catalogues %}<p class="empty-text">Start by <a href="/products">adding products</a> to build a catalogue, or <a href="/catalogues">upload one</a>.</p>{% endif %}
+  {% call ui.empty('promo', 'No promotions yet.') %}{% if not catalogues %}<p class="empty-text">Start by <a href="/catalogues">uploading your catalogue PDF</a>.</p>{% endif %}
   <a class="btn sun" href="/promotions/new">{{ ui.icon('sparkle') }} New promotion</a>{% endcall %}
   {% endif %}
 </section>

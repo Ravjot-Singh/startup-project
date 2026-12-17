@@ -24,18 +24,11 @@
         <select id="catalogue_file_id" name="catalogue_file_id">
           {% for f in catalogues %}<option value="{{ f.id }}" {{ 'selected' if values.get('catalogue_file_id') == f.id|string or (not values and current and f.id == current.id) }}>{{ f.filename }}{{ ' (current)' if current and f.id == current.id }}</option>{% else %}<option value="">No catalogues yet</option>{% endfor %}
         </select>
-        <a class="small" href="/catalogues">{{ ui.icon('upload') }} Upload a catalogue PDF or build one</a>
+        <a class="small" href="/catalogues">{{ ui.icon('upload') }} Upload a catalogue PDF</a>
       </div>
       <div class="field for-offer">
-        <label for="image">Offer photo <span class="help">(upload…)</span></label>
+        <label for="image">Offer photo <span class="help">(JPG or PNG)</span></label>
         <input id="image" name="image" type="file" accept="image/jpeg,image/png">
-      </div>
-      <div class="field for-offer">
-        <label for="product_photo_id">…or use a product's photo</label>
-        <select id="product_photo_id" name="product_photo_id">
-          <option value="">None</option>
-          {% for p in photos %}<option value="{{ p.photo_file_id }}" {{ 'selected' if values.get('product_photo_id') == p.photo_file_id|string }}>{{ p.name }}</option>{% endfor %}
-        </select>
       </div>
     </div>
     <div class="field section">

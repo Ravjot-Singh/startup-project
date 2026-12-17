@@ -1,4 +1,4 @@
-"""Promotions tab: promotions (campaigns), products, the catalogue library and leads."""
+"""Promotions tab: promotions (campaigns), the catalogue library and leads."""
 
 from datetime import date, datetime, time
 
@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from app import catalogue, clock, leads, limits, promotions, settings, storage, ui
 from app.db import get_db
 from app.importers.outstanding import ImportError_
-from app.models import CONTENT_CATALOGUE, DRAFT, Campaign, Customer, Product, StoredFile
+from app.models import CONTENT_CATALOGUE, DRAFT, Campaign, Customer, StoredFile
 from app.routes.pages import _404, flash, redirect, render, require_login
 from app.security import csrf_protect
 
@@ -48,7 +48,6 @@ def promotions_page(request: Request, db: Session = Depends(get_db), user: str =
     customers_ok = promotions.audience(db, "customers").count
     return render(request, "promotions.html", {
         "campaigns": campaigns, "reports": reports,
-        "products": db.scalar(select(func.count(Product.id)).where(Product.is_active)) or 0,
         "catalogues": catalogue.catalogues(db), "current": catalogue.current_catalogue(db),
         "leads": db.scalar(select(func.count(Customer.id)).where(Customer.is_lead.is_(True))) or 0,
         "customers_ok": customers_ok,
@@ -62,9 +61,8 @@ def new_promotion(request: Request, db: Session = Depends(get_db), user: str = D
 
 
 def _new_page(request: Request, db: Session, error: str | None = None, values: dict | None = None, status_code: int = 200):
-    photos = [p for p in catalogue.active_products(db) if p.photo_file_id]
     return render(request, "promotion_new.html", _choices(db) | {
-        "catalogues": catalogue.catalogues(db), "current": catalogue.current_catalogue(db), "photos": photos,
+        "catalogues": catalogue.catalogues(db), "current": catalogue.current_catalogue(db),
         "audiences": promotions.AUDIENCES, "error": error, "values": values or {},
     }, status_code=status_code)
 
@@ -84,7 +82,6 @@ async def create_promotion(request: Request, db: Session = Depends(get_db), user
             db, values.get("name", ""), values.get("content", ""), values.get("message_line", ""), values.get("audience", ""),
             values.get("area", ""), values.get("salesman", ""), values.get("tag", ""),
             catalogue_file_id=to_int(values.get("catalogue_file_id")), image=image,
-            product_photo_id=to_int(values.get("product_photo_id")),
         )
     except promotions.PromotionError as e:
         db.rollback()
@@ -159,69 +156,13 @@ def delete_promotion(cid: int, request: Request, db: Session = Depends(get_db), 
     return redirect("/promotions")
 
 
-# ---------- products ----------
-
-@router.get("/products", response_class=HTMLResponse)
-def products_page(request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
-    rows = sorted(db.scalars(select(Product)).all(), key=lambda p: (not p.is_active, (p.category or "zzz").lower(), p.name.lower()))
-    categories = sorted({p.category for p in rows if p.category})
-    return render(request, "products.html", {"products": rows, "categories": categories})
-
-
-async def _save_product_form(request: Request, db: Session, product: Product, name: str, category: str, unit: str,
-                             price: str, photo: UploadFile | None):
-    try:
-        data = (photo.filename, await limits.read_upload(photo, limits.PHOTO_BYTES)) if photo is not None and photo.filename else None
-        await run_in_threadpool(catalogue.save_product, db, product, name, category, unit, price, data)
-        flash(request, f"Saved {product.name}.")
-    except (storage.StorageError, limits.TooLarge) as e:
-        db.rollback()
-        flash(request, str(e), "error")
-    return redirect("/products")
-
-
-@router.post("/products")
-async def add_product(request: Request, name: str = Form(""), category: str = Form(""), unit: str = Form(""),
-                      price: str = Form(""), photo: UploadFile | None = File(None), db: Session = Depends(get_db),
-                      user: str = Depends(require_login)):
-    return await _save_product_form(request, db, Product(is_active=True), name, category, unit, price, photo)
-
-
-@router.post("/products/{pid}")
-async def edit_product(pid: int, request: Request, name: str = Form(""), category: str = Form(""), unit: str = Form(""),
-                       price: str = Form(""), photo: UploadFile | None = File(None), db: Session = Depends(get_db),
-                       user: str = Depends(require_login)):
-    return await _save_product_form(request, db, db.get(Product, pid) or _404(), name, category, unit, price, photo)
-
-
-@router.post("/products/{pid}/toggle")
-def toggle_product(pid: int, request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
-    p = db.get(Product, pid) or _404()
-    p.is_active = not p.is_active
-    db.commit()
-    flash(request, f"{p.name} {'is back in' if p.is_active else 'is left out of'} the catalogue.")
-    return redirect("/products")
-
-
 # ---------- catalogues ----------
 
 @router.get("/catalogues", response_class=HTMLResponse)
 def catalogues_page(request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
     return render(request, "catalogues.html", {
         "catalogues": catalogue.catalogues(db), "current": catalogue.current_catalogue(db),
-        "products": len(catalogue.active_products(db)),
     })
-
-
-@router.post("/catalogues/build")
-def build_catalogue(request: Request, db: Session = Depends(get_db), user: str = Depends(require_login)):
-    try:
-        f = catalogue.build_and_add(db)
-        flash(request, f"Built {f.filename} from your products. Reorder invites now send it.")
-    except storage.StorageError as e:
-        db.rollback()
-        flash(request, str(e), "error")
-    return redirect("/catalogues")
 
 
 @router.post("/catalogues")

@@ -6,24 +6,18 @@
 <div class="page-head">
   <div>
     <h1>Catalogues</h1>
-    <p class="muted">The current catalogue is sent with reorder invites. Promotions can send any of these.</p>
+    <p class="muted">Upload your catalogue as a PDF. It goes out as a PDF in the WhatsApp message: with promotions, and the current one with reorder invites.</p>
   </div>
 </div>
 
 <section class="card" aria-labelledby="new">
-  <h2 id="new">{{ ui.icon('sparkle') }}Add a catalogue</h2>
-  <div class="actions">
-    <form method="post" action="/catalogues/build">{{ csrf_input(request) }}
-      <button class="sun" {{ 'disabled' if not products }}>{{ ui.icon('sparkle') }} Build from my {{ products }} product{{ 's' if products != 1 }}</button>
-    </form>
-    {% if not products %}<a href="/products">Add products first</a>{% endif %}
-  </div>
-  <form method="post" action="/catalogues" enctype="multipart/form-data" class="form-grid section dropzone">{{ csrf_input(request) }}
+  <h2 id="new">{{ ui.icon('upload') }}Upload a catalogue</h2>
+  <form method="post" action="/catalogues" enctype="multipart/form-data" class="form-grid dropzone">{{ csrf_input(request) }}
     <div class="field">
-      <label for="cat-file">…or upload a catalogue PDF you already have <span class="help">(up to 5 MB)</span></label>
+      <label for="cat-file">Catalogue PDF <span class="help">(up to 5 MB)</span></label>
       <input id="cat-file" type="file" name="file" accept=".pdf,application/pdf" required>
     </div>
-    <div class="field"><button class="secondary">{{ ui.icon('upload') }} Upload</button></div>
+    <div class="field"><button>{{ ui.icon('upload') }} Upload</button></div>
   </form>
 </section>
 
@@ -46,6 +40,6 @@
     </li>
     {% endfor %}
   </ul>
-  {% else %}{{ ui.empty('generic', 'No catalogues yet.', 'Build one from your products, or upload a PDF.') }}{% endif %}
+  {% else %}{{ ui.empty('generic', 'No catalogues yet.', 'Upload your catalogue PDF above.') }}{% endif %}
 </section>
 {% endblock %}

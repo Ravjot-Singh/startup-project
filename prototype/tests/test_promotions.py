@@ -1,4 +1,4 @@
-"""Products, catalogues, leads and promotions."""
+"""Catalogues, leads and promotions."""
 
 import io
 from datetime import datetime, timedelta
@@ -12,7 +12,7 @@ from sqlalchemy import select
 from app import catalogue, leads, promotions, settings, storage
 from app.importers.outstanding import import_outstanding
 from app.jobs import run_tick
-from app.models import Campaign, Customer, InboundMessage, Message, Product
+from app.models import Campaign, Customer, InboundMessage, Message
 from app.routes.webhooks import handle_payload
 from app.whatsapp.provider import DryRunProvider, SendResult
 
@@ -106,12 +106,6 @@ def test_create_needs_the_right_content(db):
         promotions.create(db, "X", "offer", "10% off", "customers", image=("a.png", b"not an image"))
     c = promotions.create(db, "X", "offer", "10% off paneer", "customers", image=("offer.png", png()))
     assert storage.load(db, c.image_file_id).content_type == "image/jpeg"
-
-
-def test_offer_can_use_a_product_photo(db):
-    p = catalogue.save_product(db, Product(is_active=True), "Paneer", "Dairy", "1 kg", "320", ("paneer.png", png()))
-    c = promotions.create(db, "X", "offer", "10% off", "leads", product_photo_id=p.photo_file_id)
-    assert c.image_file_id == p.photo_file_id
 
 
 # ---------- sending ----------
@@ -231,57 +225,19 @@ def test_empty_audience_cannot_be_sent(db):
         promotions.queue(db, c, now=NOW)
 
 
-# ---------- products and the catalogue PDF ----------
+# ---------- offer photos and catalogue PDFs ----------
 
-def test_product_photo_is_shrunk_to_jpeg(db):
+def test_only_pdfs_can_be_catalogues(db):
+    with pytest.raises(storage.StorageError, match="must be a PDF"):
+        catalogue.add_catalogue(db, "menu.png", png())
+    f = catalogue.add_catalogue(db, "Winter range.pdf", b"%PDF-1.4 sample")
+    assert catalogue.current_catalogue(db).id == f.id
+
+
+def test_offer_photo_is_shrunk_to_jpeg(db):
     f = catalogue.save_photo(db, "big.png", png(3000, 1500))
     img = Image.open(io.BytesIO(f.data))
     assert f.content_type == "image/jpeg" and img.format == "JPEG" and max(img.size) == 1000
-
-
-def test_catalogue_pdf_lists_active_products_with_photos(db):
-    catalogue.save_product(db, Product(is_active=True), "Malai Paneer", "Dairy", "1 kg pack", "320", ("p.png", png()))
-    catalogue.save_product(db, Product(is_active=True), "Frozen Peas", "Vegetables", "500 g", "1,250.50")
-    gone = catalogue.save_product(db, Product(is_active=True), "Old Item", "Dairy", "", "")
-    gone.is_active = False
-    db.commit()
-    pdf = PdfReader(io.BytesIO(catalogue.build_catalogue_pdf(db)))
-    text = " ".join(p.extract_text() for p in pdf.pages)
-    for expected in ("Malai Paneer", "1 kg pack", "Rs. 320", "Frozen Peas", "Rs. 1,250.50", "DAIRY", "VEGETABLES"):
-        assert expected in text, expected
-    assert "Old Item" not in text
-    assert len(pdf.pages[0].images) == 1
-
-
-def test_catalogue_spreads_over_pages(db):
-    for i in range(14):
-        catalogue.save_product(db, Product(is_active=True), f"Item {i:02d}", "Frozen", "", str(10 + i))
-    pdf = PdfReader(io.BytesIO(catalogue.build_catalogue_pdf(db)))
-    assert len(pdf.pages) >= 2 and "Item 13" in pdf.pages[-1].extract_text()
-
-
-def test_catalogue_with_many_photos_stays_small_enough_to_save(db):
-    """Photos go in as JPEG, so a dozen of them fit well under the 5 MB storage limit."""
-    import os
-    for i in range(12):
-        noisy = Image.frombytes("RGB", (1000, 1000), os.urandom(3_000_000))  # compresses badly, like a real photo
-        out = io.BytesIO()
-        noisy.save(out, "PNG")
-        catalogue.save_product(db, Product(is_active=True), f"Item {i}", "Frozen", "", "100", (f"{i}.png", out.getvalue()))
-    f = catalogue.build_and_add(db)
-    assert len(f.data) < 3 * 1024 * 1024
-    assert len(PdfReader(io.BytesIO(f.data)).pages[0].images) == 9
-
-
-def test_catalogue_needs_products(db):
-    with pytest.raises(storage.StorageError, match="Add some products"):
-        catalogue.build_catalogue_pdf(db)
-
-
-@pytest.mark.parametrize("price", ["abc", "-5"])
-def test_bad_product_price(db, price):
-    with pytest.raises(storage.StorageError):
-        catalogue.save_product(db, Product(is_active=True), "X", "", "", price)
 
 
 def test_catalogue_used_by_a_promotion_is_kept(db, crowd):

@@ -15,7 +15,7 @@ SAMPLE_CSV = Path(__file__).resolve().parent.parent / "sample_data" / "outstandi
 PAGES = ["/", "/customers", "/customers/new", "/settings/business", "/customers?q=sharma", "/customers?missing=phone", "/import", "/messages", "/call-list",
          "/call-list?days=0", "/settings", "/rules",
          "/today/needs", "/today/outgoing", "/today/detail", "/messages/sent", "/messages/sent?channel=dryrun&status=failed&page=3",
-         "/messages/replies", "/settings/sending", "/settings/channels", "/settings/bills", "/settings/after", "/settings/promotions", "/promotions", "/promotions/new", "/products", "/catalogues", "/leads"]
+         "/messages/replies", "/settings/sending", "/settings/channels", "/settings/bills", "/settings/after", "/settings/promotions", "/promotions", "/promotions/new", "/catalogues", "/leads"]
 
 
 @pytest.fixture
@@ -551,20 +551,13 @@ def _png() -> bytes:
     return buf.getvalue()
 
 
-def test_products_and_catalogue_build(logged_in, db):
-    from app.models import Product
-
-    r = logged_in.post("/products", data={"csrf_token": logged_in.csrf, "name": "Malai Paneer", "category": "Dairy",
-                                          "unit": "1 kg", "price": "320"},
-                       files={"photo": ("paneer.png", _png(), "image/png")}, follow_redirects=True)
-    assert "Saved Malai Paneer." in r.text
-    p = db.query(Product).one()
-    assert logged_in.get(f"/files/{p.photo_file_id}").headers["content-type"] == "image/jpeg"
-    r = logged_in.post("/catalogues/build", data={"csrf_token": logged_in.csrf}, follow_redirects=True)
-    assert "Built Catalogue" in r.text and "Current" in r.text
-    logged_in.post(f"/products/{p.id}/toggle", data={"csrf_token": logged_in.csrf})
-    db.refresh(p)
-    assert p.is_active is False
+def test_catalogue_upload_and_no_products_page(logged_in, db):
+    r = logged_in.post("/catalogues", data={"csrf_token": logged_in.csrf},
+                       files={"file": ("Winter range.pdf", b"%PDF-1.4 sample", "application/pdf")}, follow_redirects=True)
+    assert "Added Winter range.pdf." in r.text and "Current" in r.text
+    assert "Build from my" not in r.text
+    assert logged_in.get("/products").status_code == 404
+    assert logged_in.post("/catalogues/build", data={"csrf_token": logged_in.csrf}).status_code in (404, 405)
 
 
 def test_promotion_flow_from_form_to_report(logged_in, db, data):
@@ -608,19 +601,21 @@ def test_leads_pages(logged_in, db):
     assert "Hotel Blue" not in logged_in.get("/customers").text  # leads aren't listed with customers
 
 
-@pytest.mark.parametrize("page", ["/promotions", "/products", "/catalogues", "/leads"])
+@pytest.mark.parametrize("page", ["/promotions", "/catalogues", "/leads"])
 def test_promotion_pages_share_one_tab_bar(logged_in, page):
     html = logged_in.get(page).text
     tabs = html.split('<nav class="tabs"', 1)[1].split("</nav>", 1)[0]
-    for href in ("/promotions", "/products", "/catalogues", "/leads"):
+    for href in ("/promotions", "/catalogues", "/leads"):
         assert f'<a href="{href}"' in tabs, href
+    assert "/products" not in tabs
     assert f'<a href="{page}" aria-current="page">' in tabs and tabs.count('aria-current="page"') == 1
 
 
 def test_new_promotion_points_to_catalogue_upload(logged_in):
     html = logged_in.get("/promotions/new").text
-    assert "Upload a catalogue PDF or build one" in html and 'href="/catalogues"' in html
-    assert 'class="field for-catalogue"' in html and html.count('class="field for-offer"') == 2
+    assert "Upload a catalogue PDF" in html and 'href="/catalogues"' in html
+    assert 'class="field for-catalogue"' in html and html.count('class="field for-offer"') == 1
+    assert "product" not in html.lower()
 
 
 def test_promotion_settings(logged_in, db):

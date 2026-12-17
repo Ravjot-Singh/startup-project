@@ -16,7 +16,7 @@ WEBHOOK_LIMIT = 1 * MB
 UPLOAD_LIMIT = 25 * MB
 BILL_PDFS_LIMIT = 60 * MB  # several bill PDFs at once (each at most 5 MB)
 
-_UPLOADS = re.compile(r"^/(import|import/customers|leads/import|catalogues|settings/catalogue|products(/\d+)?|promotions"
+_UPLOADS = re.compile(r"^/(import|import/customers|leads/import|catalogues|settings/catalogue|promotions"
                       r"|customers/\d+/bills/new)$")
 
 

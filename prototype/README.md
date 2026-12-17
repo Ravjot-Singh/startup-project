@@ -94,11 +94,11 @@ connection and, once connected, the WhatsApp number, and never prints secrets.
    order again with the catalogue PDF uploaded on Settings. It goes out around when they usually order (their
    median gap between bills, or a fallback number of days) and is cancelled if they order first. A reply of
    "Stop promotions" switches off only these marketing messages.
-6. **Promotions** (Promotions tab; `app/promotions.py`, `app/catalogue.py`, `app/leads.py`): products with photos
-   build a catalogue PDF; catalogues form a library (one is "current" for reorder invites). Leads (people who
-   aren't customers yet) are added by hand or imported from CSV/Excel, always with how they agreed, and become
-   customers when billed. A promotion sends a catalogue or a photo with an offer to customers, leads or both,
-   filtered by area, salesman or tag. Only people with recorded consent get it; the preview shows the count,
+6. **Promotions** (Promotions tab; `app/promotions.py`, `app/catalogue.py`, `app/leads.py`): the owner uploads
+   catalogue PDFs, which form a library (one is "current" for reorder invites) and go out as a PDF in the
+   message. Leads (people who aren't customers yet) need only a name and a number, by hand or from CSV/Excel,
+   and become customers when billed. A promotion sends a catalogue or a photo with an offer to customers, leads or both,
+   filtered by area, salesman or tag. Only people with offers switched on get it (STOP switches them off); the preview shows the count,
    who is left out and why, and an estimated Meta cost. It goes out in small batches every tick and reports
    sent / delivered / read / failed / replies.
 7. **Call list** shows customers 15+ days overdue for salesmen to follow up.

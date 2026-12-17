@@ -107,7 +107,7 @@ def estimate_cost(db: Session, recipients: int) -> Decimal:
 
 def create(db: Session, name: str, content: str, message_line: str, audience_kind: str,
            area: str = "", salesman: str = "", tag: str = "", catalogue_file_id: int | None = None,
-           image: tuple[str, bytes] | None = None, product_photo_id: int | None = None) -> Campaign:
+           image: tuple[str, bytes] | None = None) -> Campaign:
     from app import catalogue
 
     if not name.strip():
@@ -122,7 +122,7 @@ def create(db: Session, name: str, content: str, message_line: str, audience_kin
     if content == CONTENT_CATALOGUE:
         f = storage.load(db, catalogue_file_id) if catalogue_file_id else None
         if f is None or f.kind != catalogue.CATALOGUE:
-            raise PromotionError("Choose a catalogue (build or upload one first)")
+            raise PromotionError("Choose a catalogue (upload one on the Catalogues tab first)")
         c.catalogue_file_id = f.id
     else:
         if not line:
@@ -132,10 +132,8 @@ def create(db: Session, name: str, content: str, message_line: str, audience_kin
                 c.image_file_id = catalogue.save_photo(db, image[0], image[1], kind=catalogue.OFFER_IMAGE).id
             except storage.StorageError as e:
                 raise PromotionError(str(e)) from None
-        elif product_photo_id and (f := storage.load(db, product_photo_id)) and f.kind == catalogue.PRODUCT_PHOTO:
-            c.image_file_id = f.id
         else:
-            raise PromotionError("Add a photo for the offer (upload one or pick a product)")
+            raise PromotionError("Add a photo for the offer")
     db.add(c)
     db.commit()
     return c

@@ -1,7 +1,7 @@
 {# The tab bar across the Promotions pages. Set `tab` to the current page's address before including it. #}
 {% import "_ui.html" as tabs_ui %}
 <nav class="tabs" aria-label="Promotions pages">
-  {% for href, label, icon in [("/promotions", "Promotions", "megaphone"), ("/products", "Products", "box"), ("/catalogues", "Catalogues", "file"), ("/leads", "Leads", "user")] %}
+  {% for href, label, icon in [("/promotions", "Promotions", "megaphone"), ("/catalogues", "Catalogues", "file"), ("/leads", "Leads", "user")] %}
   <a href="{{ href }}"{% if tab == href %} aria-current="page"{% endif %}>{{ tabs_ui.icon(icon) }}{{ label }}</a>
   {% endfor %}
 </nav>

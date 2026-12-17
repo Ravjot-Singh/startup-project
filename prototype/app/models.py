@@ -374,7 +374,8 @@ class StoredFile(Base):
 
 
 class Product(Base):
-    """Something the business sells; active products make up the generated catalogue."""
+    """From the old Products page (catalogues are now uploaded PDFs). Not used by the app any more; the
+    table is kept so nothing already saved in it is deleted."""
 
     __tablename__ = "products"
 

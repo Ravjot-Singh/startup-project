@@ -17,7 +17,7 @@
 {% set path = request.url.path %}
 {% set section = 'today' if path == '/' or path.startswith('/today/') else 'customers' if path.startswith('/customers') or path.startswith('/call-list')
    else 'messages' if path.startswith('/messages')
-   else 'promotions' if path.startswith(('/promotions', '/products', '/catalogues', '/leads')) else 'settings' %}
+   else 'promotions' if path.startswith(('/promotions', '/catalogues', '/leads')) else 'settings' %}
 <header class="topbar">
   <div class="topbar-inner">
     <a class="brand" href="/">{{ ui.brand_mark() }}<span>{{ current_business().name }}</span></a>
