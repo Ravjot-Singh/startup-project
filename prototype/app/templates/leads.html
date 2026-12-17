@@ -2,7 +2,7 @@
 {% block title %}Leads{% endblock %}
 {% block content %}
 {% import "_ui.html" as ui %}
-<a class="back" href="/promotions">{{ ui.icon('arrow-left') }} Promotions</a>
+{% set tab = "/leads" %}{% include "_promo_tabs.html" %}
 <div class="page-head">
   <div>
     <h1>Leads</h1>

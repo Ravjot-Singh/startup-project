@@ -6,7 +6,7 @@
 <div class="page-head"><div><h1>New promotion</h1><p class="muted">Pick what to send and who gets it. Nothing goes out until you press Send on the next page.</p></div></div>
 {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
 
-<form method="post" action="/promotions" enctype="multipart/form-data" class="stack">{{ csrf_input(request) }}
+<form method="post" action="/promotions" enctype="multipart/form-data" class="stack promo-form">{{ csrf_input(request) }}
   <section class="card" aria-labelledby="what">
     <h2 id="what">{{ ui.icon('tag') }}What to send</h2>
     <div class="field">
@@ -19,17 +19,18 @@
       <label class="check"><input type="radio" name="content" value="offer" {{ 'checked' if values.get('content') == 'offer' }}> A photo with an offer</label>
     </fieldset>
     <div class="form-grid section">
-      <div class="field">
-        <label for="catalogue_file_id">Catalogue <span class="help">(for a catalogue)</span></label>
+      <div class="field for-catalogue">
+        <label for="catalogue_file_id">Catalogue</label>
         <select id="catalogue_file_id" name="catalogue_file_id">
           {% for f in catalogues %}<option value="{{ f.id }}" {{ 'selected' if values.get('catalogue_file_id') == f.id|string or (not values and current and f.id == current.id) }}>{{ f.filename }}{{ ' (current)' if current and f.id == current.id }}</option>{% else %}<option value="">No catalogues yet</option>{% endfor %}
         </select>
+        <a class="small" href="/catalogues">{{ ui.icon('upload') }} Upload a catalogue PDF or build one</a>
       </div>
-      <div class="field">
-        <label for="image">Offer photo <span class="help">(for an offer: upload…)</span></label>
+      <div class="field for-offer">
+        <label for="image">Offer photo <span class="help">(upload…)</span></label>
         <input id="image" name="image" type="file" accept="image/jpeg,image/png">
       </div>
-      <div class="field">
+      <div class="field for-offer">
         <label for="product_photo_id">…or use a product's photo</label>
         <select id="product_photo_id" name="product_photo_id">
           <option value="">None</option>

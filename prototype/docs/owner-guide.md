@@ -165,17 +165,19 @@ yes on the phone, 12 Nov").
 
 ## Promotions
 
-The **Promotions** tab:
+The **Promotions** tab has four tabs of its own at the top: **Promotions · Products · Catalogues · Leads**.
 
-- **Products**: add each product with a photo, pack size and price. **Build from my products** makes a
-  catalogue PDF (**Build from my … products** under Catalogues). You can also upload a catalogue PDF you already have. The one marked *Current* goes with
-  reorder invitations.
+- **Products**: add each product with a photo, pack size and price.
+- **Catalogues**: **Build from my products** makes a catalogue PDF from your products, or **upload a
+  catalogue PDF** you already have (up to 5 MB). The one marked *Current* goes with reorder invitations;
+  *Make current* changes it.
 - **Leads**: people who aren't customers yet. Add them one by one or import a list. Always note how they
   agreed to hear from you. A lead becomes a customer automatically when a Busy upload has a bill for them.
   Importing a list never switches offers back on for someone who said stop or who is already a customer;
   the result says how many were left as they were.
 - **New promotion**:
-  1. Choose what to send: a catalogue, or a photo with an offer line.
+  1. Choose what to send: a catalogue, or a photo with an offer line. Only the fields for that choice show;
+     *Upload a catalogue PDF or build one* takes you to Catalogues.
   2. Choose who gets it: customers, leads or both, by area, salesman or tag.
   3. **Preview** shows how many people get it, who is left out and why, and roughly what WhatsApp will
      charge.

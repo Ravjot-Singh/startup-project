@@ -607,6 +607,21 @@ def test_leads_pages(logged_in, db):
     assert "Hotel Blue" not in logged_in.get("/customers").text  # leads aren't listed with customers
 
 
+@pytest.mark.parametrize("page", ["/promotions", "/products", "/catalogues", "/leads"])
+def test_promotion_pages_share_one_tab_bar(logged_in, page):
+    html = logged_in.get(page).text
+    tabs = html.split('<nav class="tabs"', 1)[1].split("</nav>", 1)[0]
+    for href in ("/promotions", "/products", "/catalogues", "/leads"):
+        assert f'<a href="{href}"' in tabs, href
+    assert f'<a href="{page}" aria-current="page">' in tabs and tabs.count('aria-current="page"') == 1
+
+
+def test_new_promotion_points_to_catalogue_upload(logged_in):
+    html = logged_in.get("/promotions/new").text
+    assert "Upload a catalogue PDF or build one" in html and 'href="/catalogues"' in html
+    assert 'class="field for-catalogue"' in html and html.count('class="field for-offer"') == 2
+
+
 def test_promotion_settings(logged_in, db):
     from app import settings
 

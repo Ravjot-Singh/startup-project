@@ -2,7 +2,7 @@
 {% block title %}Catalogues{% endblock %}
 {% block content %}
 {% import "_ui.html" as ui %}
-<a class="back" href="/promotions">{{ ui.icon('arrow-left') }} Promotions</a>
+{% set tab = "/catalogues" %}{% include "_promo_tabs.html" %}
 <div class="page-head">
   <div>
     <h1>Catalogues</h1>
@@ -20,7 +20,7 @@
   </div>
   <form method="post" action="/catalogues" enctype="multipart/form-data" class="form-grid section dropzone">{{ csrf_input(request) }}
     <div class="field">
-      <label for="cat-file">…or upload your own PDF</label>
+      <label for="cat-file">…or upload a catalogue PDF you already have <span class="help">(up to 5 MB)</span></label>
       <input id="cat-file" type="file" name="file" accept=".pdf,application/pdf" required>
     </div>
     <div class="field"><button class="secondary">{{ ui.icon('upload') }} Upload</button></div>

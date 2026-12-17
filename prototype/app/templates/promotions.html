@@ -2,6 +2,7 @@
 {% block title %}Promotions{% endblock %}
 {% block content %}
 {% import "_ui.html" as ui %}
+{% set tab = "/promotions" %}{% include "_promo_tabs.html" %}
 <div class="page-head">
   <div>
     <h1>Promotions</h1>
@@ -19,12 +20,12 @@
   <div class="kpi">
     <div class="label">{{ ui.icon('user') }}Leads</div>
     <div class="value">{{ leads }}</div>
-    <div class="hint"><a href="/leads">Add or import leads</a></div>
+    <div class="hint">people who agreed to offers</div>
   </div>
   <div class="kpi">
     <div class="label">{{ ui.icon('box') }}Products</div>
     <div class="value">{{ products }}</div>
-    <div class="hint"><a href="/products">Products</a> · <a href="/catalogues">Catalogues</a></div>
+    <div class="hint">{{ catalogues | length }} catalogue{{ 's' if catalogues | length != 1 }} ready to send</div>
   </div>
 </section>
 

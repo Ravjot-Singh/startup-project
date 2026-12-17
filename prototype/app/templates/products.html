@@ -2,13 +2,12 @@
 {% block title %}Products{% endblock %}
 {% block content %}
 {% import "_ui.html" as ui %}
-<a class="back" href="/promotions">{{ ui.icon('arrow-left') }} Promotions</a>
+{% set tab = "/products" %}{% include "_promo_tabs.html" %}
 <div class="page-head">
   <div>
     <h1>Products</h1>
-    <p class="muted">Products here make up the catalogue the app builds for you.</p>
+    <p class="muted">Products here make up the catalogue the app builds for you (Catalogues tab).</p>
   </div>
-  <a class="btn secondary" href="/catalogues">{{ ui.icon('file') }} Catalogues</a>
 </div>
 
 {% macro product_fields(prefix, p=None) %}

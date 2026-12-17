@@ -130,6 +130,23 @@ strong { font-weight: 800; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .back { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; text-decoration: none; color: var(--muted); margin-bottom: 10px; }
 .back:hover { color: var(--text); }
+
+/* A switched-off button looks it (no products to build from, or just pressed) */
+button:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
+
+/* Tabs across a section's pages (Promotions · Products · Catalogues · Leads) */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; width: fit-content; max-width: 100%; margin-bottom: 20px; background: var(--surface-2); border-radius: var(--pill); }
+.tabs a { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 16px; border-radius: var(--pill); font-weight: 750; color: var(--muted); text-decoration: none; }
+.tabs a:hover { color: var(--text); }
+.tabs a[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.tabs .icon { width: 18px; height: 18px; }
+@media (max-width: 560px) { .tabs { width: 100%; } .tabs a { flex: 1 1 auto; justify-content: center; padding: 0 10px; } }
+
+/* New promotion: only the fields for what is being sent */
+.promo-form:has(input[name="content"][value="catalogue"]:checked) .for-offer,
+.promo-form:has(input[name="content"][value="offer"]:checked) .for-catalogue { display: none; }
+.for-catalogue > a.small { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 700; }
+.for-catalogue > a.small .icon { width: 16px; height: 16px; }
 @media (max-width: 760px) { h1 { font-size: 1.55rem; } }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow); }
