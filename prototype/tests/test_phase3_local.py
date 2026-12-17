@@ -58,7 +58,7 @@ def test_the_app_answers_only_to_its_own_names(client):
 
 def test_polling_leaves_a_bot_with_a_webhook_alone(bot, monkeypatch):  # noqa: F811
     monkeypatch.setattr(config, "TELEGRAM_TAKE_BOT", False)
-    bot.post(f"{BASE}/getWebhookInfo").mock(return_value=ok({"url": "https://payment-reminders.onrender.com/webhooks/telegram"}))
+    bot.post(f"{BASE}/getWebhookInfo").mock(return_value=ok({"url": "https://duesdost.onrender.com/webhooks/telegram"}))
     delete = bot.post(f"{BASE}/deleteWebhook").mock(return_value=ok(True))
     poller = TelegramPoller(tg.telegram_channel(), None)
     assert poller._bot_is_free() is False and not delete.called

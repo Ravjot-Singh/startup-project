@@ -1,7 +1,20 @@
-# Payment Reminder System (Frozen Food Distributor)
+# DuesDost
 
-A web app (works on laptop and phone, installable as a PWA) that imports the distributor's outstanding bills
-from their billing software and sends automatic WhatsApp payment reminders to customers.
+**Payment follow-up on WhatsApp for distributors.** Version 1.0.0.
+
+DuesDost ("a friend for your dues") is a web app for small distributors who bill in Busy and sell on credit.
+It works on a laptop and a phone (installable as a PWA). It:
+
+- imports the outstanding bills from Busy and sends each new bill as a PDF on WhatsApp;
+- sends payment reminders counted from the bill date, getting firmer, and stopping as soon as the bill is paid;
+- puts a pay link (UPI or Razorpay) in every message and records link payments by itself;
+- thanks the customer after full payment and sends the catalogue a few days later;
+- sends promotions (the catalogue PDF or an offer photo) to customers and new leads;
+- runs on its own, with everything also possible by hand and a pause for all sending.
+
+Channels: WhatsApp Business (Meta Cloud API), a Telegram bot, and a spare WhatsApp number linked by QR code
+(unofficial, for demos). Hosting: one free Render service plus a free Neon database
+([docs/deploy.md](docs/deploy.md)).
 
 All the code lives in this `prototype/` folder; run the commands below from here.
 The idea behind the project is in [../idea.md](../idea.md).
@@ -47,7 +60,8 @@ changing `app/models.py`, create a migration with `alembic revision --autogenera
 **Guides**
 - [docs/owner-guide.md](docs/owner-guide.md): how the owner uses the app day to day (also inside the app: Settings → *How to use the app*).
 - [docs/deploy.md](docs/deploy.md): putting it online for free (one Render service + Neon + cron-job.org) with a nightly encrypted backup.
-- [docs/demo-channels.md](docs/demo-channels.md): the Telegram bot and the WhatsApp demo number (your computer only), for testing and demos.
+  The service is one Docker container (`Dockerfile`, built from `../render.yaml`) running the app and the WhatsApp demo number's sender.
+- [docs/demo-channels.md](docs/demo-channels.md): the Telegram bot and the WhatsApp demo number (on your computer and online), for testing and demos.
 - [docs/go-live.md](docs/go-live.md): connecting WhatsApp, going live step by step (test mode → test group → everyone), and the smoke checklist.
 - [docs/whatsapp-templates.md](docs/whatsapp-templates.md): the message templates to submit to Meta.
 

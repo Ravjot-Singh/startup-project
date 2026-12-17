@@ -16,8 +16,9 @@ Bills, catalogues and offer photos go on every channel, with the same text as th
 
 ## Set up on your computer
 
-The WhatsApp demo number runs **only on your own computer**, never on the online server: a login from a
-server's address is much more likely to get the number banned. Telegram works both here and online.
+Both demo channels work on your computer and online. Online the WhatsApp demo number runs inside the same
+Render service ([below](#the-whatsapp-demo-number-online)); a login from a server's address is more likely to
+be flagged than one from home, so keep its sends few there.
 
 1. Install [Python](https://python.org/downloads) 3.11+ and, for the demo number only,
    [Node.js](https://nodejs.org) 20+.
@@ -120,11 +121,40 @@ every minute anyway, so this is optional.
 
 ## Online (Render, free)
 
-Online there is one free Render service (`render.yaml`) with **Telegram** (and later WhatsApp Business).
-The WhatsApp demo number is not hosted: the app refuses to start online with `WAWEB_ENABLED=true`.
+Online there is one free Render service (`render.yaml` at the top of the repository). It is one Docker
+container (`prototype/Dockerfile`) running the app **and the WhatsApp demo number's sender**, plus
+**Telegram** (and later WhatsApp Business).
+
+### The WhatsApp demo number online
+
+1. `render.yaml` already sets `WAWEB_ENABLED=true` and `WAWEB_STORE=app`. After the first deploy, open the
+   online app → Settings → **Channels and devices** and scan the QR code with the spare phone (WhatsApp →
+   Linked devices → Link a device).
+2. The login is kept **in the Neon database**, encrypted by the sender (table `waweb_state`: the values and
+   even the row names are unreadable without the app's secret). Render wipes its disk on every restart, sleep
+   and deploy; the phone stays linked anyway and you scan only once.
+3. Changing `SESSION_SECRET` (or `WAWEB_SECRET`) on Render makes the saved login unreadable: scan again.
+   *Unlink the demo phone* on the Settings page, or removing the linked device on the phone, forgets it.
+
+Things to know:
+
+- **Sleep.** The free service sleeps after 15 minutes without visits, and the demo number is offline while it
+  sleeps. The cron-job.org call every 10 minutes during sending hours keeps it awake then. Messages people
+  send to the number at night usually reach the app when it wakes; for a demo, open the app a minute early.
+- **Ban risk.** A login from a server's address is more likely to be flagged by WhatsApp than one from home.
+  Keep sends few: the daily limit in Settings, and at most `WAWEB_HARD_DAILY_CAP` (30 in `render.yaml`)
+  whatever Settings says. The other safety rules (one at a time, random pauses, only people who wrote first)
+  apply online too.
+- **One copy per number.** Don't link the same number on your computer while the online app uses it: the
+  second copy takes over and the first one stops ("replaced" on the Settings page). During a deploy Render
+  starts the new copy before stopping the old one; the old one steps back by itself.
+- **Memory.** Both programs share the free plan's 512 MB. The sender is limited to about 192 MB
+  (`NODE_OPTIONS` in the Dockerfile).
+
+### Telegram online
 
 For Telegram online, set `TELEGRAM_BOT_TOKEN` and `APP_URL` (the app's https address, e.g.
-`https://payment-reminders.onrender.com`) in the service's Environment tab. The app registers the bot's
+`https://duesdost.onrender.com`) in the service's Environment tab. The app registers the bot's
 webhook by itself every time it starts; no Shell needed. A sleeping free service is woken by Telegram's
 call, so a /start may take up to a minute to be answered.
 

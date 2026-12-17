@@ -1,0 +1,71 @@
+# DuesDost on Render: ONE free web service running the app AND the unofficial WhatsApp sender in one Docker
+# container (prototype/Dockerfile). It fits Render's 750 free hours a month. The database is Neon (free
+# Postgres), not Render's; the WhatsApp demo number's login is kept there too, encrypted, so it survives restarts.
+# Render finds this file by itself: New -> Blueprint -> pick the repository.
+# Setup steps: prototype/docs/deploy.md (online in test mode), prototype/docs/demo-channels.md (linking the demo
+# number), prototype/docs/go-live.md (WhatsApp Business). Every setting is explained in prototype/.env.example.
+services:
+  - type: web
+    name: duesdost
+    runtime: docker
+    dockerContext: ./prototype
+    dockerfilePath: ./prototype/Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    buildFilter:
+      paths:
+        - prototype/** # changes elsewhere (the pitch, notes) don't redeploy
+      ignoredPaths:
+        - prototype/tests/**
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: TIMEZONE
+        value: Asia/Kolkata
+      - key: WHATSAPP_PROVIDER
+        sync: false # type dryrun (test mode) at first; change to meta when WhatsApp Business is connected (docs/go-live.md)
+      - key: LOCAL_SCHEDULER
+        value: "false" # cron-job.org calls /jobs/tick instead
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TICK_TOKEN
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false # paste the Neon connection string
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: BUSINESS_NAME
+        sync: false
+      - key: BUSINESS_UPI_ID
+        sync: false
+      - key: APP_URL
+        sync: false # this service's own https address, e.g. https://duesdost.onrender.com
+      # Added later in the Environment tab, once WhatsApp Business is connected (docs/go-live.md):
+      # META_WA_TOKEN, META_WA_PHONE_NUMBER_ID, META_APP_SECRET, META_WA_VERIFY_TOKEN, META_WA_TEMPLATE_LANG
+
+      # ---- WhatsApp demo number (unofficial, prototype/waweb): runs inside this service (docs/demo-channels.md) ----
+      - key: WAWEB_ENABLED
+        value: "true" # link the phone in Settings -> Channels and devices; "false" switches it off
+      - key: WAWEB_STORE
+        value: app # the login lives in the database: Render's disk is wiped on every restart
+      - key: WAWEB_HARD_DAILY_CAP
+        value: "30" # the most it ever sends in a day, whatever Settings says
+
+      # ---- Telegram demo channel (docs/demo-channels.md). Leave the token empty to keep it off. ----
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false # from @BotFather; the app connects the bot to itself on every start (needs APP_URL)
+      - key: TELEGRAM_MODE
+        value: webhook
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+
+      # ---- Razorpay pay links, TEST MODE ONLY (rzp_test_ keys; live keys are refused) ----
+      - key: RAZORPAY_KEY_ID
+        sync: false # empty = pay links open the app's own UPI page
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false # optional: the secret typed into Razorpay -> Webhooks (URL <APP_URL>/webhooks/razorpay)

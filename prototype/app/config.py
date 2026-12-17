@@ -9,6 +9,11 @@ from dotenv import load_dotenv
 
 # The project folder (prototype/): .env and the local SQLite database live here, wherever the app is started from.
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+
+# The product (the business's own name is BUSINESS_NAME / Settings)
+PRODUCT_NAME = "DuesDost"
+PRODUCT_TAGLINE = "Payment follow-up on WhatsApp for distributors"
+VERSION = "1.0.0"
 load_dotenv(PROJECT_DIR / ".env")
 
 
@@ -89,10 +94,19 @@ META_APP_SECRET = os.getenv("META_APP_SECRET", "")
 # real number.
 WAWEB_ENABLED = _bool("WAWEB_ENABLED", False)
 WAWEB_URL = os.getenv("WAWEB_URL", "http://127.0.0.1:8100").rstrip("/")
-# Start that program together with the app (on your computer). It never runs online.
-WAWEB_AUTOSTART = _bool("WAWEB_AUTOSTART", not IS_PRODUCTION)
-# Where that program sends delivery receipts and replies back to (this app's address)
+# Start (and stop) that program together with the app, on a computer and online alike. Online it runs in the
+# same container (prototype/Dockerfile), listening on 127.0.0.1 only.
+WAWEB_AUTOSTART = _bool("WAWEB_AUTOSTART", True)
+# Where it keeps the WhatsApp login: "file" (prototype/waweb/auth) or "app" (this app's database, encrypted by the
+# sender). Online it must be "app": the free host wipes its disk on every restart, and the phone would have to
+# scan the QR code again each time.
+WAWEB_STORE = os.getenv("WAWEB_STORE", "app" if IS_PRODUCTION else "file").strip().lower()
+# This app's public address (Telegram, Razorpay and the demo sender's links point here)
 APP_URL = os.getenv("APP_URL", "http://127.0.0.1:8000").rstrip("/")
+# Where the demo sender reaches this app (receipts, replies, its login): online the app's own port on this machine,
+# so nothing goes out to the internet and back
+WAWEB_CALLBACK_URL = (os.getenv("WAWEB_CALLBACK_URL", "").strip()
+                      or (f"http://127.0.0.1:{os.environ['PORT']}" if os.getenv("PORT", "").isdigit() else APP_URL)).rstrip("/")
 
 # Razorpay Payment Links: each message's pay link, and payments made through it recorded on their own.
 # TEST MODE ONLY for now: keys must start with rzp_test_ (no real money moves). Live keys are refused.
@@ -235,13 +249,13 @@ def production_problems() -> list[str]:
             problems.append("META_APP_SECRET is required to verify WhatsApp webhooks")
         if META_WA_VERIFY_TOKEN in _WEAK:
             problems.append("META_WA_VERIFY_TOKEN must be changed from the default")
-    if WAWEB_ENABLED:
-        problems.append("WAWEB_ENABLED must be false online: the WhatsApp demo number runs only on your own computer "
-                        "(a login from a server's address is far more likely to get the number banned)")
+    if WAWEB_ENABLED and WAWEB_STORE != "app":
+        problems.append("WAWEB_STORE must be app online: files are wiped on every restart, and the WhatsApp demo "
+                        "number would have to be linked again each time")
     if TELEGRAM_BOT_TOKEN and TELEGRAM_MODE == "webhook":
         if len(os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()) < 24:
             problems.append("TELEGRAM_WEBHOOK_SECRET must be a random string of 24+ characters")
         if not APP_URL.startswith("https://"):
-            problems.append("APP_URL must be the app's public https address, e.g. https://payment-reminders.onrender.com "
+            problems.append("APP_URL must be the app's public https address, e.g. https://duesdost.onrender.com "
                             "(Telegram sends the bot's messages there)")
     return problems

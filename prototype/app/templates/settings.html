@@ -53,6 +53,7 @@
   <h2 id="account">{{ ui.icon('user') }}Account</h2>
   <p class="muted">Logged in as {{ user }}.</p>
   <form method="post" action="/logout">{{ csrf_input(request) }}<button class="secondary">{{ ui.icon('logout') }} Log out</button></form>
+  <p class="muted small">{{ config.PRODUCT_NAME }} {{ config.VERSION }} · {{ config.PRODUCT_TAGLINE }}</p>
 </section>
 </div>
 {% endblock %}

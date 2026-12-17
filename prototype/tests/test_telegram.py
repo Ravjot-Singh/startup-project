@@ -256,8 +256,8 @@ def test_check_reports_the_bot(bot):
 def test_online_the_webhook_is_registered_with_the_secret(bot, monkeypatch):
     from app.telegram_setup import register_webhook
 
-    monkeypatch.setattr(config, "APP_URL", "https://payment-reminders.onrender.com")
+    monkeypatch.setattr(config, "APP_URL", "https://duesdost.onrender.com")
     hook = bot.post(f"{BASE}/setWebhook").mock(return_value=ok(True))
-    assert register_webhook() == "https://payment-reminders.onrender.com/webhooks/telegram"
+    assert register_webhook() == "https://duesdost.onrender.com/webhooks/telegram"
     sent = json.loads(hook.calls[0].request.content)
     assert sent["url"].endswith("/webhooks/telegram") and sent["secret_token"] == config.TELEGRAM_WEBHOOK_SECRET

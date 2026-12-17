@@ -1,6 +1,7 @@
 {
-  "name": "Payments & Reminders",
-  "short_name": "Payments",
+  "name": "DuesDost",
+  "short_name": "DuesDost",
+  "description": "Payment follow-up on WhatsApp for distributors",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

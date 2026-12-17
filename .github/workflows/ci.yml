@@ -56,3 +56,12 @@ jobs:
           cache-dependency-path: prototype/waweb/package-lock.json
       - run: npm ci
       - run: npm test
+
+  docker:
+    name: Docker image (app + WhatsApp sender, as Render builds it)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t duesdost prototype
+      - name: the sender's packages and Node.js are inside
+        run: docker run --rm --entrypoint sh duesdost -c 'node --version && test -d waweb/node_modules/baileys && test ! -e .env'

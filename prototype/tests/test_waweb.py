@@ -166,6 +166,49 @@ def test_webhook_is_off_when_the_channel_is(client, monkeypatch):
     assert client.post("/webhooks/waweb", json={}).status_code == 404
 
 
+# ---------- the sender's login, kept in the database online ----------
+
+SECRET_HEADER = {"X-Waweb-Secret": "s" * 40}
+
+
+def test_sender_login_is_kept_in_the_database(sidecar, client, db):
+    from app.models import WawebState
+
+    a, b = "a" * 64, "b" * 64
+    assert client.post("/webhooks/waweb/state/set", json={"values": {a: "enc-1", b: "enc-2"}}, headers=SECRET_HEADER).status_code == 200
+    got = client.post("/webhooks/waweb/state/get", json={"keys": [a, b, "c" * 64]}, headers=SECRET_HEADER).json()
+    assert got == {"values": {a: "enc-1", b: "enc-2"}}
+    # changed and deleted in one call
+    client.post("/webhooks/waweb/state/set", json={"values": {a: "enc-3", b: None}}, headers=SECRET_HEADER)
+    assert client.post("/webhooks/waweb/state/get", json={"keys": [a, b]}, headers=SECRET_HEADER).json() == {"values": {a: "enc-3"}}
+    assert client.post("/webhooks/waweb/state/get", json={"keys": []}, headers=SECRET_HEADER).json() == {"values": {}}
+    # logged out: everything goes
+    assert client.post("/webhooks/waweb/state/clear", headers=SECRET_HEADER).status_code == 200
+    db.expire_all()
+    assert db.scalars(select(WawebState)).all() == []
+
+
+def test_sender_login_needs_the_secret_and_sane_input(sidecar, client, monkeypatch):
+    for path, body in (("get", {"keys": ["a"]}), ("set", {"values": {"a": "x"}}), ("clear", {})):
+        assert client.post(f"/webhooks/waweb/state/{path}", json=body, headers={"X-Waweb-Secret": "wrong"}).status_code == 401
+    bad = [("get", {"keys": "a"}), ("get", {"keys": ["a"] * 1001}), ("get", {"keys": ["x" * 65]}), ("get", {"keys": [1]}),
+           ("set", {"values": ["a"]}), ("set", {"values": {"a": 5}}), ("set", {"values": {"a": "x" * (512 * 1024 + 1)}})]
+    for path, body in bad:
+        assert client.post(f"/webhooks/waweb/state/{path}", json=body, headers=SECRET_HEADER).status_code in (400, 413), body
+    assert client.post("/webhooks/waweb/state/get", content=b"[1]", headers=SECRET_HEADER).status_code == 400
+    monkeypatch.setattr(config, "WAWEB_ENABLED", False)
+    assert client.post("/webhooks/waweb/state/get", json={"keys": []}, headers=SECRET_HEADER).status_code == 404
+
+
+def test_sender_is_told_where_to_keep_its_login_and_reach_the_app(monkeypatch):
+    from app.channels.waweb_process import sender_env
+
+    monkeypatch.setattr(config, "WAWEB_STORE", "app")
+    monkeypatch.setattr(config, "WAWEB_CALLBACK_URL", "http://127.0.0.1:10000")
+    env = sender_env()
+    assert env["WAWEB_STORE"] == "app" and env["APP_URL"] == "http://127.0.0.1:10000"
+
+
 def test_settings_page_shows_the_qr_and_saves_limits(sidecar, logged_in, db):
     sidecar.get("/status").mock(return_value=httpx.Response(200, json={"state": "qr", "qr_data_url": "data:image/png;base64,QQ==", "me": None}))
     page = logged_in.get("/settings/channels").text

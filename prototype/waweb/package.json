@@ -1,8 +1,8 @@
 {
-  "name": "waweb-sidecar",
+  "name": "duesdost-whatsapp-sender",
   "private": true,
   "version": "1.0.0",
-  "description": "Unofficial WhatsApp sender (Baileys) for testing and demos of the dashboard. Never use the business's real number.",
+  "description": "DuesDost's unofficial WhatsApp sender (Baileys) for testing and demos. Never use the business's real number.",
   "type": "module",
   "main": "index.js",
   "engines": {

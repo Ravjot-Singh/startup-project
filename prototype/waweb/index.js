@@ -1,11 +1,13 @@
-// Unofficial WhatsApp sender for TESTING AND DEMOS of the dashboard (Baileys, WhatsApp Web protocol).
+// DuesDost's unofficial WhatsApp sender, for TESTING AND DEMOS (Baileys, WhatsApp Web protocol).
 //
 // This is against WhatsApp's terms: log in only with a spare demo number, never the business's real one.
 // To keep that number safe it sends one message at a time with random pauses, shows "typing...",
 // has a daily limit, and the app only lets it write to people who wrote to it first.
 //
-// The app (prototype/app) starts it automatically on a computer (WAWEB_AUTOSTART). To run it yourself:
-//   cd prototype/waweb && npm install && npm start
+// The app (prototype/app) starts it and stops it (WAWEB_AUTOSTART), on a computer and online alike. It listens
+// only on 127.0.0.1, so online it is reachable from the app in the same container and from nowhere else.
+// The login is kept in files on a computer and in the app's database online (WAWEB_STORE, lib/store.js).
+// To run it yourself: cd prototype/waweb && npm install && npm start
 //
 // HTTP API (every call needs the X-Waweb-Secret header, except /health):
 //   GET  /health   {ok}
@@ -30,7 +32,7 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const ENV_FILE = join(HERE, '..', '.env') // the same settings file as the app
 // Only the settings this program uses are taken from .env (never the bot token, database URL or payment keys).
 // Started by the app, it gets them from the app instead and doesn't read .env at all.
-const WANTED = ['SESSION_SECRET', 'WAWEB_SECRET', 'APP_URL', 'WAWEB_URL', 'WAWEB_HARD_DAILY_CAP', 'WAWEB_LOG_LEVEL', 'TIMEZONE']
+const WANTED = ['SESSION_SECRET', 'WAWEB_SECRET', 'APP_URL', 'WAWEB_URL', 'WAWEB_HARD_DAILY_CAP', 'WAWEB_LOG_LEVEL', 'TIMEZONE', 'WAWEB_STORE']
 if (process.env.WAWEB_SKIP_ENV_FILE !== '1' && existsSync(ENV_FILE)) {
   const fromFile = parseEnv(readFileSync(ENV_FILE, 'utf-8'))
   for (const name of WANTED) if (process.env[name] === undefined && fromFile[name] !== undefined) process.env[name] = fromFile[name]
@@ -53,9 +55,10 @@ if (!env('WAWEB_SECRET') && !sessionSecret) {
 const APP_URL = env('APP_URL', 'http://127.0.0.1:8000').replace(/\/$/, '')
 const ownUrl = new URL(env('WAWEB_URL', 'http://127.0.0.1:8100'))
 const PORT = Number(ownUrl.port || 8100)
-const HOST = '127.0.0.1' // this computer only: the demo sender is never put online
+const HOST = '127.0.0.1' // the app next to it only: never reachable from outside
 const HARD_CAP = Number(env('WAWEB_HARD_DAILY_CAP', '100'))
 const TIME_ZONE = env('TIMEZONE', 'Asia/Kolkata')
+const STORE_MODE = env('WAWEB_STORE', 'file') === 'app' ? 'app' : 'file'
 const MAX_BODY = 30 * 1024 * 1024
 
 const logger = pino({ level: env('WAWEB_LOG_LEVEL', 'info'), base: undefined })
@@ -105,7 +108,7 @@ async function flush() {
 
 // ---------- WhatsApp + the sending queue ----------
 
-const store = await openStore({ folder: HERE })
+const store = await openStore({ folder: HERE, mode: STORE_MODE, appUrl: APP_URL, secret: SECRET, logger })
 logger.info({ where: store.where }, 'login is kept in')
 const wa = new WhatsApp({ store, logger, notify })
 const queue = new SendQueue({
@@ -193,6 +196,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     logger.info('stopping')
     server.close()
     try { wa.sock?.end(undefined) } catch {}
-    setTimeout(() => process.exit(0), 300)
+    // the last login changes reach the database first (at most 3 s)
+    Promise.race([store.flush(), new Promise(resolve => setTimeout(resolve, 3000))]).finally(() => process.exit(0))
   })
 }

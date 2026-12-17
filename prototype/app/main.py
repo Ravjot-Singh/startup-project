@@ -87,7 +87,7 @@ async def lifespan(app: FastAPI):
 
 
 # No /docs, /redoc or /openapi.json: they would list every page to anyone
-app = FastAPI(title="Payment Reminder System", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title=config.PRODUCT_NAME, version=config.VERSION, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
     SessionMiddleware,
     secret_key=config.SESSION_SECRET,

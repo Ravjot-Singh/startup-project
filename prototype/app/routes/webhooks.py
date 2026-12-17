@@ -12,12 +12,12 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import config
 from app.db import get_db
-from app.models import FAILED, MSG_SENDING, Customer, InboundMessage, Message
+from app.models import FAILED, MSG_SENDING, Customer, InboundMessage, Message, WawebState
 from app.whatsapp.templates import MARKETING_STOP_WORDS, START_WORDS, STOP_WORDS
 
 router = APIRouter(prefix="/webhooks")
@@ -123,17 +123,79 @@ def handle_waweb(db: Session, event: dict) -> None:
     db.commit()
 
 
-@router.post("/waweb")
-async def waweb_receive(request: Request, db: Session = Depends(get_db)):
+async def _from_waweb(request: Request) -> dict:
+    """The body of a call from the unofficial WhatsApp sender, after checking the secret it shares with the app."""
     if not config.WAWEB_ENABLED:
         raise HTTPException(status_code=404)
     if not hmac.compare_digest(request.headers.get("X-Waweb-Secret", ""), config.WAWEB_SECRET):
         raise HTTPException(status_code=401, detail="bad secret")
     try:
-        event = json.loads(await request.body())
+        body = json.loads(await request.body() or b"{}")
     except ValueError:
         raise HTTPException(status_code=400, detail="invalid JSON") from None
-    handle_waweb(db, event)
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="expected an object")
+    return body
+
+
+@router.post("/waweb")
+async def waweb_receive(request: Request, db: Session = Depends(get_db)):
+    handle_waweb(db, await _from_waweb(request))
+    return {"ok": True}
+
+
+# ---------- the sender's login, kept in the database (online the disk is wiped on every restart) ----------
+# The sender encrypts each value and names each row by a keyed hash before it gets here (prototype/waweb/lib/store.js).
+
+STATE_BATCH = 1000          # rows in one call (the sender splits bigger batches)
+STATE_KEY = 64              # a row name: a hex hash
+STATE_VALUE = 512 * 1024    # one encrypted value
+
+
+def _state_keys(keys) -> list[str]:
+    if not isinstance(keys, list) or len(keys) > STATE_BATCH:
+        raise HTTPException(status_code=400, detail=f"keys: a list of at most {STATE_BATCH}")
+    if not all(isinstance(k, str) and 0 < len(k) <= STATE_KEY for k in keys):
+        raise HTTPException(status_code=400, detail="bad key")
+    return keys
+
+
+@router.post("/waweb/state/get")
+async def waweb_state_get(request: Request, db: Session = Depends(get_db)):
+    keys = _state_keys((await _from_waweb(request)).get("keys"))
+    rows = db.scalars(select(WawebState).where(WawebState.key.in_(keys))).all() if keys else []
+    return {"values": {row.key: row.value for row in rows}}
+
+
+@router.post("/waweb/state/set")
+async def waweb_state_set(request: Request, db: Session = Depends(get_db)):
+    """{values: {key: encrypted value, or null to delete}}"""
+    values = (await _from_waweb(request)).get("values")
+    if not isinstance(values, dict):
+        raise HTTPException(status_code=400, detail="values: an object")
+    keys = _state_keys(list(values))
+    if not all(v is None or (isinstance(v, str) and len(v) <= STATE_VALUE) for v in values.values()):
+        raise HTTPException(status_code=400, detail="bad value")
+    existing = {row.key: row for row in db.scalars(select(WawebState).where(WawebState.key.in_(keys)))} if keys else {}
+    for key, value in values.items():
+        row = existing.get(key)
+        if value is None:
+            if row is not None:
+                db.delete(row)
+        elif row is None:
+            db.add(WawebState(key=key, value=value))
+        else:
+            row.value = value
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/waweb/state/clear")
+async def waweb_state_clear(request: Request, db: Session = Depends(get_db)):
+    """Logged out: forget the whole login."""
+    await _from_waweb(request)
+    db.execute(delete(WawebState))
+    db.commit()
     return {"ok": True}
 
 

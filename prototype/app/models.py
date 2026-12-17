@@ -456,3 +456,17 @@ class PayLink(Base):
     paid_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     customer: Mapped[Customer] = relationship()
+
+
+class WawebState(Base):
+    """The unofficial WhatsApp sender's login and counters, kept here so they survive restarts online.
+
+    The sender (prototype/waweb) encrypts every value before handing it over, and names each row by a keyed
+    hash, so neither the keys nor whose chats they belong to can be read from the database.
+    """
+
+    __tablename__ = "waweb_state"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)

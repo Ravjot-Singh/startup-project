@@ -1,6 +1,7 @@
-"""Starts the unofficial WhatsApp program (prototype/waweb) together with the app, on a computer.
+"""Starts the unofficial WhatsApp program (prototype/waweb) together with the app, and stops it with the app.
 
-It never runs online (the demo number would be far more likely to be banned from a server address).
+On a computer and online alike: online it runs in the same container (prototype/Dockerfile) and keeps its login
+in this app's database (config.WAWEB_STORE).
 """
 
 import logging
@@ -36,7 +37,7 @@ def _pipe_logs(proc: subprocess.Popen) -> None:
 
 # Only these reach the sender (not the bot token, the database URL or the payment keys). The rest are what
 # Node itself needs to run on Windows, macOS and Linux.
-SENDER_VARS = ("WAWEB_HARD_DAILY_CAP", "WAWEB_LOG_LEVEL", "TIMEZONE")
+SENDER_VARS = ("WAWEB_HARD_DAILY_CAP", "WAWEB_LOG_LEVEL", "WAWEB_BAILEYS_LOG_LEVEL", "TIMEZONE")
 SYSTEM_VARS = ("PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR", "HOME",
                "USERPROFILE", "APPDATA", "LOCALAPPDATA", "LANG", "LC_ALL", "NODE_OPTIONS", "NODE_EXTRA_CA_CERTS")
 RESTARTS_PER_HOUR = 5
@@ -45,8 +46,8 @@ RESTARTS_PER_HOUR = 5
 def sender_env() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k.upper() in SYSTEM_VARS + SENDER_VARS}
     # WAWEB_SKIP_ENV_FILE: the sender doesn't read .env itself (it would find every secret there)
-    return env | {"WAWEB_URL": config.WAWEB_URL, "APP_URL": config.APP_URL, "WAWEB_SECRET": config.WAWEB_SECRET,
-                  "WAWEB_SKIP_ENV_FILE": "1"}
+    return env | {"WAWEB_URL": config.WAWEB_URL, "APP_URL": config.WAWEB_CALLBACK_URL, "WAWEB_SECRET": config.WAWEB_SECRET,
+                  "WAWEB_STORE": config.WAWEB_STORE, "WAWEB_SKIP_ENV_FILE": "1"}
 
 
 class Sidecar:

@@ -95,13 +95,22 @@ def test_production_config_ok_when_strong(monkeypatch):
     ("DATABASE_URL", "sqlite:///./reminders.db", "Postgres"),
     ("META_APP_SECRET", "", "META_APP_SECRET"),
     ("META_WA_VERIFY_TOKEN", "change-me", "META_WA_VERIFY_TOKEN"),
-    ("WAWEB_ENABLED", True, "your own computer"),  # the WhatsApp demo number is never run online
 ])
 def test_production_config_flags_weak_values(monkeypatch, name, value, fragment):
     _strong(monkeypatch)
     monkeypatch.setattr(config, name, value)
     problems = config.production_problems()
     assert len(problems) == 1 and fragment in problems[0]
+
+
+def test_whatsapp_demo_number_online_keeps_its_login_in_the_database(monkeypatch):
+    _strong(monkeypatch)
+    monkeypatch.setattr(config, "WAWEB_ENABLED", True)
+    monkeypatch.setattr(config, "WAWEB_STORE", "app")
+    assert config.production_problems() == []
+    monkeypatch.setattr(config, "WAWEB_STORE", "file")  # files are wiped on every restart online
+    problems = config.production_problems()
+    assert len(problems) == 1 and "WAWEB_STORE" in problems[0]
 
 
 def test_normalize_db_url():
@@ -141,5 +150,5 @@ def test_online_telegram_needs_the_apps_https_address(monkeypatch):
     monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "w" * 30)
     monkeypatch.setattr(config, "APP_URL", "http://127.0.0.1:8000")
     assert any("APP_URL" in p for p in config.production_problems())
-    monkeypatch.setattr(config, "APP_URL", "https://payment-reminders.onrender.com")
+    monkeypatch.setattr(config, "APP_URL", "https://duesdost.onrender.com")
     assert config.production_problems() == []
