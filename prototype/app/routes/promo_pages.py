@@ -52,7 +52,22 @@ def promotions_page(request: Request, db: Session = Depends(get_db), user: str =
         "leads": db.scalar(select(func.count(Customer.id)).where(Customer.is_lead.is_(True))) or 0,
         "customers_ok": customers_ok,
         "customers_total": db.scalar(select(func.count(Customer.id)).where(Customer.is_lead.is_(False))) or 0,
+        "reorder_on": settings.get_bool(db, "send_reorder_invites"), "reorder_days": settings.get_int(db, "reorder_after_days"),
     })
+
+
+@router.post("/promotions/after-payment")
+def save_after_payment(request: Request, on: bool = Form(False), days: str = Form(""), db: Session = Depends(get_db),
+                       user: str = Depends(require_login)):
+    n = int(days) if days.strip().isdigit() and len(days.strip()) < 4 else 0
+    if not 1 <= n <= 90:
+        flash(request, "Choose between 1 and 90 days.", "error")
+        return redirect("/promotions#after-payment")
+    settings.set_value(db, "send_reorder_invites", on)
+    settings.set_value(db, "reorder_after_days", n)
+    flash(request, f"Your catalogue now goes out {n} day{'s' if n != 1 else ''} after a customer pays everything."
+          if on else "No catalogue after full payment.")
+    return redirect("/promotions#after-payment")
 
 
 @router.get("/promotions/new", response_class=HTMLResponse)

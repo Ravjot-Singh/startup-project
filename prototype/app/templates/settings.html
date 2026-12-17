@@ -28,7 +28,7 @@
     {{ 'New bills go out about 30 minutes after an upload' if auto_bills else 'Send bills by hand from a customer\'s page' }}
   {%- endcall %}
   {% call ui.summary_card('/settings/after', 'sparkle', 'After full payment') -%}
-    {{ 'Thank-you' if thanks_on else 'No thank-you' }} · {{ 'reorder invites' if reorder_on else 'no reorder invites' }} · {{ catalogue.filename if catalogue else 'No catalogue yet' }}
+    {{ 'Thank-you' if thanks_on else 'No thank-you' }} · {% if not reorder_on %}no catalogue{% elif catalogue %}catalogue {{ reorder_days }} day{{ 's' if reorder_days != 1 }} later{% else %}No catalogue yet{% endif %}
   {%- endcall %}
   {% call ui.summary_card('/settings/promotions', 'megaphone', 'Promotions') -%}
     ₹{{ promo_cost }} a message · {{ promo_batch }} every 10 minutes

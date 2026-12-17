@@ -126,3 +126,40 @@ def test_0003_moves_old_reminder_log_into_outbox_without_resending(tmp_path):
     finally:
         _reset(url).dispose()
         eng.dispose()
+
+
+def test_0012_switches_offers_on_except_for_people_who_said_stop(tmp_path):
+    """Customers who were never switched on get offers; STOP (WhatsApp or offers) and earlier consent stay as they were."""
+    from datetime import datetime
+
+    from alembic import command
+    from sqlalchemy.orm import Session
+
+    from app.db import alembic_config
+    from app.models import Customer, InboundMessage
+
+    url = _url(tmp_path)
+    eng = _reset(url)
+    try:
+        command.upgrade(alembic_config(url), "0011")  # same tables as now: 0012 only changes data
+        with Session(eng) as db:
+            def add(name, **kw):
+                c = Customer(name=name, shop_name=name, **({"marketing_opt_in": False} | kw))
+                db.add(c)
+                db.flush()
+                return c
+            add("Never asked")
+            add("Said STOP", whatsapp_opt_in=False)
+            add("Stopped offers after agreeing", marketing_consent_at=datetime(2026, 11, 1))
+            replied = add("Replied stop offers")
+            db.add(InboundMessage(customer_id=replied.id, phone="919800000001", text=" Stop Offers "))
+            add("Already on", marketing_opt_in=True, marketing_consent_at=datetime(2026, 11, 1))
+            db.commit()
+        migrate(url)
+        with Session(eng) as db:
+            on = {c.name: c.marketing_opt_in for c in db.query(Customer)}
+        assert on == {"Never asked": True, "Said STOP": False, "Stopped offers after agreeing": False,
+                      "Replied stop offers": False, "Already on": True}
+    finally:
+        _reset(url).dispose()
+        eng.dispose()

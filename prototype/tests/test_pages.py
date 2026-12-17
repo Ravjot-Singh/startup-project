@@ -491,29 +491,30 @@ def _edit(client, cid, **extra):
     return client.post(f"/customers/{cid}/edit", data=fields | extra)
 
 
-def test_marketing_consent_needs_to_say_how(logged_in, db, data):
+def test_offers_switch_on_the_customer_page(logged_in, db, data):
     c = data["customer"]
-    r = _edit(logged_in, c.id, marketing_opt_in="true")
-    assert "Say how they agreed" in logged_in.get(r.headers["location"]).text
-    db.refresh(c)
-    assert c.marketing_opt_in is False
-    _edit(logged_in, c.id, marketing_opt_in="true", consent_source="asked in person at the shop")
-    db.refresh(c)
-    assert c.marketing_opt_in and c.marketing_consent_source == "asked in person at the shop" and c.marketing_consent_at
-    assert "Offers OK since" in logged_in.get(f"/customers/{c.id}").text
+    assert "How they agreed" not in logged_in.get(f"/customers/{c.id}/details").text
     _edit(logged_in, c.id)  # unticked
     db.refresh(c)
-    assert not c.marketing_opt_in and c.marketing_consent_at is None
+    assert not c.marketing_opt_in and "Offers off" in logged_in.get(f"/customers/{c.id}").text
+    _edit(logged_in, c.id, marketing_opt_in="true")  # no reason needed
+    db.refresh(c)
+    assert c.marketing_opt_in and c.marketing_consent_source == "Switched on by you" and c.marketing_consent_at
+    assert "Offers off" not in logged_in.get(f"/customers/{c.id}").text
 
 
 def test_follow_up_settings(logged_in, db):
     from app import settings
 
-    logged_in.post("/settings/followups", data={"csrf_token": logged_in.csrf, "send_thank_you": "true", "reorder_fallback_days": "12"})
-    assert settings.get_bool(db, "send_thank_you") and not settings.get_bool(db, "send_reorder_invites")
-    assert settings.get_int(db, "reorder_fallback_days") == 12
-    r = logged_in.post("/settings/followups", data={"csrf_token": logged_in.csrf, "reorder_fallback_days": "400"}, follow_redirects=True)
-    assert "Choose between 1 and 90 days." in r.text and settings.get_int(db, "reorder_fallback_days") == 12
+    assert "Automatic: catalogue after full payment" in logged_in.get("/promotions").text
+    logged_in.post("/settings/followups", data={"csrf_token": logged_in.csrf})
+    assert not settings.get_bool(db, "send_thank_you") and settings.get_bool(db, "send_reorder_invites")  # only the thank-you here
+    logged_in.post("/promotions/after-payment", data={"csrf_token": logged_in.csrf, "on": "true", "days": "12"})
+    assert settings.get_bool(db, "send_reorder_invites") and settings.get_int(db, "reorder_after_days") == 12
+    r = logged_in.post("/promotions/after-payment", data={"csrf_token": logged_in.csrf, "on": "true", "days": "400"}, follow_redirects=True)
+    assert "Choose between 1 and 90 days." in r.text and settings.get_int(db, "reorder_after_days") == 12
+    r = logged_in.post("/promotions/after-payment", data={"csrf_token": logged_in.csrf, "days": "5"}, follow_redirects=True)
+    assert "No catalogue after full payment." in r.text and not settings.get_bool(db, "send_reorder_invites")
 
 
 def test_catalogue_upload_view_and_remove(logged_in):

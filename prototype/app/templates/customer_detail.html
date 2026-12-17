@@ -17,7 +17,7 @@
       {% elif c.reminders_paused %}<span class="badge paused">Reminders paused</span>
       {% elif not c.whatsapp_opt_in %}<span class="badge skipped">Opted out</span>
       {% else %}<span class="badge ok">Reminders on</span>{% endif %}
-      {% if c.marketing_opt_in %}<span class="small muted">Offers OK since {{ c.marketing_consent_at | when(today) }}</span>{% endif %}
+      {% if not c.marketing_opt_in %}<span class="small muted">Offers off</span>{% endif %}
     </div>
   </div>
   <div class="quick">

@@ -1,15 +1,13 @@
-"""After a customer has paid everything: a thank-you now, and an invitation to order again later.
+"""After a customer has paid everything: a thank-you now, and the catalogue a few days later.
 
-* Each 'fully_paid' event (app.payments) queues a thank-you straight away, and a reorder invite
-  for when the customer would usually order again: their last bill date plus their usual gap
-  between bills (median), or the owner's fallback number of days when there isn't enough history.
-* The reorder invite is a marketing message: only for customers who agreed to offers and catalogues.
-  It carries the current catalogue PDF, and is cancelled if the customer orders again first.
+* Each 'fully_paid' event (app.payments) queues a thank-you straight away, and a reorder invite with the
+  current catalogue PDF for the owner's number of days later (Promotions page, 5 by default).
+* The invite is a marketing message: it skips customers whose offers are off (they said STOP, or the owner
+  switched them off), and is cancelled if the customer orders again first.
 """
 
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from statistics import median
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -35,28 +33,13 @@ from app.whatsapp.provider import MediaFile, WhatsAppProvider, deliver
 from app.whatsapp.templates import REORDER_TEMPLATE, THANKS_TEMPLATE, render
 
 STALE_EVENT_DAYS = 3        # a payoff noticed later than this gets no thank-you (it would be odd so late)
-GAP_LIMITS = (3, 60)        # a usual gap between orders outside this is ignored as unreliable
-MIN_BILLS_FOR_RHYTHM = 3    # need at least this many bills (two gaps) to trust a customer's rhythm
 
 
-# ---------- when to invite a reorder ----------
+# ---------- when to send the catalogue ----------
 
-def usual_gap_days(db: Session, customer_id: int) -> int | None:
-    """Median days between a customer's recent bills, or None if there isn't enough history."""
-    dates = sorted({d for (d,) in db.execute(
-        select(Invoice.invoice_date).where(Invoice.customer_id == customer_id).order_by(Invoice.invoice_date.desc()).limit(12)
-    ).all()})
-    if len(dates) < MIN_BILLS_FOR_RHYTHM:
-        return None
-    gap = round(median((b - a).days for a, b in zip(dates, dates[1:])))
-    return gap if GAP_LIMITS[0] <= gap <= GAP_LIMITS[1] else None
-
-
-def reorder_date(db: Session, customer_id: int, paid_on: date) -> date:
-    gap = usual_gap_days(db, customer_id) or settings.get_int(db, "reorder_fallback_days")
-    last_bill = db.scalar(select(Invoice.invoice_date).where(Invoice.customer_id == customer_id).order_by(Invoice.invoice_date.desc()).limit(1))
-    when = (last_bill or paid_on) + timedelta(days=gap)
-    return max(when, paid_on + timedelta(days=1))  # never the same day as the thank-you
+def reorder_date(db: Session, paid_on: date) -> date:
+    """The owner's number of days after the customer paid everything (at least the next day)."""
+    return paid_on + timedelta(days=max(1, settings.get_int(db, "reorder_after_days")))
 
 
 # ---------- turning payoffs into messages ----------
@@ -80,7 +63,7 @@ def process_fully_paid(db: Session, now: datetime) -> tuple[int, int]:
             thanks += 1
         if settings.get_bool(db, "send_reorder_invites") and customer.marketing_opt_in:
             cancel_reorders(db, [customer.id], "Replaced by a newer invite")
-            when = reorder_date(db, customer.id, ev.created_at.date())
+            when = reorder_date(db, ev.created_at.date())
             at = datetime.combine(when, time(settings.get_int(db, "reminder_run_hour")))
             db.add(Message(customer=customer, kind=KIND_REORDER, run_date=when, scheduled_for=at, status=QUEUED,
                            idempotency_key=f"reorder:{ev.id}"))

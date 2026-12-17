@@ -90,15 +90,14 @@ connection and, once connected, the WhatsApp number, and never prints secrets.
    number in the file name), otherwise a one-page bill summary with a UPI QR code. Files are kept in the
    database (`app/storage.py`) because the free host's disk is wiped on restart.
 5. **After full payment** (`app/reminders/followups.py`): when a customer's dues reach zero they get a thank-you,
-   and, if they agreed to offers and catalogues (recorded on their page with how they agreed), an invitation to
-   order again with the catalogue PDF uploaded on Settings. It goes out around when they usually order (their
-   median gap between bills, or a fallback number of days) and is cancelled if they order first. A reply of
+   and, unless their offers are off, the current catalogue PDF a set number of days later (5 by default, set on
+   the Promotions page) as an invitation to order again. It is cancelled if they order first. A reply of
    "Stop promotions" switches off only these marketing messages.
 6. **Promotions** (Promotions tab; `app/promotions.py`, `app/catalogue.py`, `app/leads.py`): the owner uploads
    catalogue PDFs, which form a library (one is "current" for reorder invites) and go out as a PDF in the
    message. Leads (people who aren't customers yet) need only a name and a number, by hand or from CSV/Excel,
    and become customers when billed. A promotion sends a catalogue or a photo with an offer to customers, leads or both,
-   filtered by area, salesman or tag. Only people with offers switched on get it (STOP switches them off); the preview shows the count,
+   filtered by area, salesman or tag. Everyone gets it unless their offers are off (they said STOP, or the owner switched them off); the preview shows the count,
    who is left out and why, and an estimated Meta cost. It goes out in small batches every tick and reports
    sent / delivered / read / failed / replies.
 7. **Call list** shows customers 15+ days overdue for salesmen to follow up.

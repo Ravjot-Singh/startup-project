@@ -62,7 +62,7 @@ def test_audience_kinds_and_exclusions(db, crowd):
     aud = promotions.audience(db, "customers")
     assert names(aud) == ["Gupta Kirana", "Punjab Grill", "Sharma Store"]
     assert aud.matched == 6
-    assert dict(aud.left_out) == {"haven't agreed to offers": 1, "no WhatsApp number": 1, "said STOP to WhatsApp messages": 1}
+    assert dict(aud.left_out) == {"offers switched off (they said STOP to offers, or you did)": 1, "no WhatsApp number": 1, "said STOP to WhatsApp messages": 1}
     assert names(promotions.audience(db, "leads")) == ["Lead Cafe", "Lead Hotel"]
     assert promotions.audience(db, "everyone").count == 5
 

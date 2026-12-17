@@ -145,7 +145,7 @@ The top has their phone, what they owe and quick buttons: **Call**, **WhatsApp**
   - **Reminder days**: the usual schedule, or their own steps (it starts as a copy of the list in use, from
     the bill date or the due date, that you can change).
   - **Pause reminders** for just this customer (for example during a talk about the price).
-- **Contact details**: name, numbers, area, salesman, and whether they agreed to offers.
+- **Contact details**: name, numbers, area, salesman, and whether they get offers and catalogues.
 
 ## Bills on WhatsApp
 
@@ -155,13 +155,12 @@ the automatic part off under Settings → Bills on WhatsApp.
 
 ## When someone pays everything
 
-They get a thank-you straight away. Later, around the time they usually order again, they get an
-invitation to order with your current catalogue. If they order before that, the invitation is cancelled.
-Change this under Settings → After full payment.
+They get a thank-you straight away (Settings → After full payment). Then, **5 days later** by default,
+they get your current catalogue with an invitation to order again. If they order before that, it is
+cancelled. Switch it on or off and change the number of days on the **Promotions** page, under
+*Automatic: catalogue after full payment*.
 
-The invitation is an offer, so it only goes to customers who **agreed to offers and catalogues**. Tick that
-on the customer's **Contact details** page, and write how they agreed (for example "said
-yes on the phone, 12 Nov").
+Like promotions, it skips anyone whose offers are off (see below).
 
 ## Promotions
 
@@ -186,8 +185,9 @@ The **Promotions** tab has three tabs of its own at the top: **Promotions · Cat
 Messages go out in small batches every few minutes so your number stays in good standing. The promotion's
 page shows how many were delivered, read, failed or replied.
 
-Anyone can be a lead, but WhatsApp blocks numbers that many people report as spam, so send to people
-likely to want your offers. Anyone who replies STOP is never sent offers again.
+Promotions go to **all your customers and leads** unless offers are off for someone: they replied STOP
+(or "stop offers"), or you untick *Send offers and catalogues* on their **Contact details** page.
+WhatsApp blocks numbers that many people report as spam, so send to people likely to want your offers.
 
 ## The Messages tab
 

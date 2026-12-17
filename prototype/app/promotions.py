@@ -63,7 +63,7 @@ def _why_left_out(c: Customer) -> str | None:
     if not c.whatsapp_opt_in:
         return "said STOP to WhatsApp messages"
     if not c.marketing_opt_in:
-        return "haven't agreed to offers"
+        return "offers switched off (they said STOP to offers, or you did)"
     if c.reminders_paused:
         return "messages paused by you"
     return None

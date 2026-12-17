@@ -275,11 +275,7 @@ def customer_edit(
     if len(area) > 100 or len(salesman) > 100:
         return fail(request, "Keep the area and salesman under 100 letters", f"/customers/{cid}/details")
     if marketing_opt_in and not c.marketing_opt_in:
-        if not consent_source.strip():
-            return fail(request, "Say how they agreed to offers (e.g. asked in person on 18 Nov)", f"/customers/{cid}/details")
-        c.marketing_consent_at, c.marketing_consent_source = clock.now(), consent_source.strip()[:200]
-    elif not marketing_opt_in:
-        c.marketing_consent_at = c.marketing_consent_source = None
+        c.marketing_consent_at, c.marketing_consent_source = clock.now(), (consent_source.strip() or "Switched on by you")[:200]
     c.marketing_opt_in = marketing_opt_in
     from app.leads import normalize_tags
 
@@ -584,7 +580,7 @@ def _settings_ctx(db: Session, user: str) -> dict:
         "status": sending_status(db), "rules": rules, "basis": basis, "last_import": last_import, "user": user,
         "auto_bills": settings.get_bool(db, "send_bills_automatically"),
         "thanks_on": settings.get_bool(db, "send_thank_you"), "reorder_on": settings.get_bool(db, "send_reorder_invites"),
-        "fallback_days": settings.get_int(db, "reorder_fallback_days"), "catalogue": followups.current_catalogue(db),
+        "reorder_days": settings.get_int(db, "reorder_after_days"), "catalogue": followups.current_catalogue(db),
         "promo_cost": settings.get(db, "marketing_message_cost"), "promo_batch": settings.get_int(db, "promo_batch_size"),
         "group_phones": _short_phones(settings.test_group_phones(db)),
         "ch": _channels_view(db),
@@ -694,14 +690,9 @@ def help_page(request: Request, user: str = Depends(require_login)):
 
 
 @router.post("/settings/followups")
-def save_followups(request: Request, send_thank_you: bool = Form(False), send_reorder_invites: bool = Form(False),
-                   reorder_fallback_days: int = Form(7), db: Session = Depends(get_db), user: str = Depends(require_login)):
-    if not 1 <= reorder_fallback_days <= 90:
-        flash(request, "Choose between 1 and 90 days.", "error")
-        return redirect("/settings/after")
-    settings.set_value(db, "send_thank_you", send_thank_you)
-    settings.set_value(db, "send_reorder_invites", send_reorder_invites)
-    settings.set_value(db, "reorder_fallback_days", reorder_fallback_days)
+def save_followups(request: Request, send_thank_you: bool = Form(False), db: Session = Depends(get_db),
+                   user: str = Depends(require_login)):
+    settings.set_value(db, "send_thank_you", send_thank_you)  # the catalogue after payment is set on Promotions
     flash(request, "Saved.")
     return redirect("/settings/after")
 

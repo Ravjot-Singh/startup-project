@@ -2,7 +2,7 @@
 {% block title %}Details · {{ c.display_name }}{% endblock %}
 {% import "_ui.html" as ui with context %}
 {% block content %}
-{{ ui.sub_head(c, 'Contact details', 'Their number, area and what they agreed to.') }}
+{{ ui.sub_head(c, 'Contact details', 'Their number, area and which messages they get.') }}
 {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
 
 <section class="card" aria-labelledby="contact-h">
@@ -26,17 +26,13 @@
     </div>
     <label class="check"><input type="checkbox" name="whatsapp_opt_in" value="true" {{ 'checked' if c.whatsapp_opt_in }}> Agreed to WhatsApp messages</label>
     <label class="check"><input type="checkbox" name="reminders_paused" value="true" {{ 'checked' if c.reminders_paused }}> Pause reminders</label>
-    <label class="check"><input type="checkbox" name="marketing_opt_in" value="true" {{ 'checked' if c.marketing_opt_in }}> Agreed to offers and catalogues</label>
+    <label class="check"><input type="checkbox" name="marketing_opt_in" value="true" {{ 'checked' if c.marketing_opt_in }}> Send offers and catalogues</label>
     <div class="field">
       <label for="tags">Tags <span class="help">(comma separated, for promotions)</span></label>
       <input id="tags" name="tags" maxlength="300" value="{{ c.tag_list | join(', ') }}" placeholder="e.g. hotel, wholesale">
     </div>
-    <div class="field">
-      <label for="consent_source">How they agreed <span class="help">(needed when ticking offers)</span></label>
-      <input id="consent_source" name="consent_source" maxlength="200" value="{{ c.marketing_consent_source or '' }}" placeholder="e.g. asked in person, 18 Nov">
-    </div>
     <div class="field"><button>Save</button></div>
   </form>
-  {% if c.marketing_opt_in %}<p class="muted small">Agreed to offers {{ c.marketing_consent_at | when_phrase(today) }}: {{ c.marketing_consent_source }}.</p>{% endif %}
+  {% if not c.marketing_opt_in %}<p class="muted small">Offers are off for {{ c.display_name }}: they said STOP to offers, or they were switched off here.</p>{% endif %}
 </section>
 {% endblock %}

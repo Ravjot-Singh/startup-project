@@ -13,7 +13,7 @@ from app.models import Customer, CustomerEvent, Invoice, Message
 from app.payments import record_payment
 from app import catalogue
 from app.reminders import followups
-from app.reminders.followups import reorder_date, usual_gap_days
+from app.reminders.followups import reorder_date
 from app.routes.webhooks import handle_payload
 from app.whatsapp.provider import DryRunProvider
 
@@ -67,33 +67,19 @@ def tick(db, now, p=None):
 
 # ---------- when to invite ----------
 
-def test_usual_gap_is_the_median_of_recent_bill_gaps(db):
-    c = cust(db)
-    for i, d in enumerate([0, 10, 19, 31, 40]):  # gaps 10, 9, 12, 9 -> median 9.5 -> 10 (rounded)
-        bill(db, c, f"B{i}", date(2026, 9, 1) + timedelta(days=d), paid=1000)
-    assert usual_gap_days(db, c.id) in (9, 10)
+def test_catalogue_goes_the_set_number_of_days_after_full_payment(db):
+    assert reorder_date(db, TODAY) == TODAY + timedelta(days=5)  # the default
+    settings.set_value(db, "reorder_after_days", 12)
+    assert reorder_date(db, TODAY) == TODAY + timedelta(days=12)
+    settings.set_value(db, "reorder_after_days", 0)
+    assert reorder_date(db, TODAY) == TODAY + timedelta(days=1)  # never the same day as the thank-you
 
 
-def test_too_few_bills_or_odd_gaps_mean_no_rhythm(db):
-    c = cust(db)
-    bill(db, c, "A", date(2026, 10, 1), paid=1000)
-    bill(db, c, "B", date(2026, 10, 11), paid=1000)
-    assert usual_gap_days(db, c.id) is None  # only one gap
-    d = cust(db, "Rare", phone="919800000002")
-    for i, day in enumerate([date(2026, 1, 1), date(2026, 5, 1), date(2026, 9, 1)]):
-        bill(db, d, f"R{i}", day, paid=1000)
-    assert usual_gap_days(db, d.id) is None  # every 4 months: too long to be a rhythm
-
-
-def test_reorder_date_uses_rhythm_or_fallback(db):
-    c = cust(db)
-    for i, d in enumerate([date(2026, 10, 1), date(2026, 10, 15), date(2026, 10, 29)]):
-        bill(db, c, f"B{i}", d, paid=1000)
-    assert reorder_date(db, c.id, TODAY) == date(2026, 11, 12)  # last bill 29 Oct + 14 days
-    new = cust(db, "New", phone="919800000003")
-    bill(db, new, "N1", date(2026, 11, 1), paid=1000)
-    settings.set_value(db, "reorder_fallback_days", 5)
-    assert reorder_date(db, new.id, TODAY) == date(2026, 11, 11)  # 1 Nov + 5 = 6 Nov is past: next day after payoff
+def test_new_customers_get_offers_unless_switched_off(db):
+    c = Customer(name="New Shop", shop_name="New Shop", phone="919800000009")
+    db.add(c)
+    db.flush()
+    assert c.marketing_opt_in is True
 
 
 # ---------- thank-you and invite ----------
@@ -108,8 +94,8 @@ def test_payoff_sends_thanks_now_and_invite_later_with_catalogue(db):
     p = tick(db, NOON)
     assert [(t, params) for _, t, params in p.sent] == [("payment_thanks", ["Sharma Store", "4,500", p.sent[0][2][2]])]
     (invite,) = messages(db, "reorder")
-    assert invite.scheduled_for == datetime(2026, 11, 11, 10, 0)  # 3 Nov + 7 = 10 Nov is the payoff day itself: the day after, at the send time
-    p = tick(db, datetime(2026, 11, 11, 10, 5))
+    assert invite.scheduled_for == datetime(2026, 11, 15, 10, 0)  # paid off 10 Nov + 5 days, at the send time
+    p = tick(db, datetime(2026, 11, 15, 10, 5))
     assert [t for _, t, _ in p.sent] == ["reorder_invite"]
     assert p.media[0][2].data == CATALOGUE and p.media[0][2].filename == "Catalogue Nov.pdf"
     assert db.get(Message, invite.id).is_sent

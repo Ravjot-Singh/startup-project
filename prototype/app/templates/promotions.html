@@ -13,7 +13,7 @@
 
 <section class="kpis" aria-label="Who you can reach">
   <div class="kpi">
-    <div class="label">{{ ui.icon('users') }}Agreed to offers</div>
+    <div class="label">{{ ui.icon('users') }}Customers getting offers</div>
     <div class="value">{{ customers_ok }}</div>
     <div class="hint">of {{ customers_total }} customers</div>
   </div>
@@ -27,6 +27,21 @@
     <div class="value">{{ catalogues | length }}</div>
     <div class="hint">{% if current %}Current: {{ current.filename }}{% else %}<a href="/catalogues">Upload one</a>{% endif %}</div>
   </div>
+</section>
+
+<section class="card section" aria-labelledby="after-payment-h" id="after-payment">
+  <h2 id="after-payment-h">{{ ui.icon('clock') }}Automatic: catalogue after full payment</h2>
+  <p class="muted small">When a customer has paid all their bills, they get your current catalogue this many days later.
+    It's cancelled if they order again first, and skipped for anyone whose offers are off.</p>
+  <form method="post" action="/promotions/after-payment" class="form-grid">{{ csrf_input(request) }}
+    <label class="check"><input type="checkbox" name="on" value="true" {{ 'checked' if reorder_on }}> Send the catalogue</label>
+    <div class="field">
+      <label for="after-days">Days after full payment</label>
+      <input id="after-days" name="days" type="number" min="1" max="90" value="{{ reorder_days }}" required>
+    </div>
+    <div class="field"><button class="secondary">Save</button></div>
+  </form>
+  {% if reorder_on and not current %}<p class="muted small">No catalogue yet: <a href="/catalogues">upload one</a>, or these wait.</p>{% endif %}
 </section>
 
 <section class="card section" aria-labelledby="list">

@@ -85,12 +85,12 @@ def test_confirm_then_undo_puts_bills_back_and_stops_thank_yous(db):
     with pytest.raises(BatchError):
         confirm_missing_paid(db, batch, today=TODAY)  # not twice
 
-    followups.process_fully_paid(db, NOW)  # three customers fully paid: their thank-yous are queued
+    followups.process_fully_paid(db, NOW)  # three customers fully paid: thank-yous and catalogue invites are queued
     thanks = db.scalars(select(Message).where(Message.kind == "thanks")).all()
     assert len(thanks) == 3
 
     done = undo_missing_paid(db, batch, NOW)
-    assert (done.bills, done.thanks_cancelled, done.thanks_already_sent) == (7, 3, 0)
+    assert (done.bills, done.thanks_cancelled, done.thanks_already_sent) == (7, 6, 0)  # 3 thank-yous + 3 invites
     assert batch.paid_state == PAID_UNDONE and _owed(db) == Decimal(8000)
     assert {_status(db, f"INV10{i}") for i in range(1, 9)} == {"open"}
     assert all(m.status == "cancelled" for m in thanks)

@@ -52,8 +52,9 @@ class Customer(Base):
     shop_name: Mapped[str | None] = mapped_column(String(200))
     phone: Mapped[str | None] = mapped_column(String(20))  # E.164 without "+", e.g. 919876543210
     whatsapp_opt_in: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Separate, explicit agreement to receive catalogues, offers and reorder invites (marketing messages)
-    marketing_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Gets catalogues, offers and the catalogue after full payment (marketing messages). On unless they said
+    # STOP (or "stop offers") or the owner switched it off on their page.
+    marketing_opt_in: Mapped[bool] = mapped_column(Boolean, default=True)
     marketing_consent_at: Mapped[datetime | None] = mapped_column(DateTime)
     marketing_consent_source: Mapped[str | None] = mapped_column(String(200))  # e.g. "told the owner in person"
     reminders_paused: Mapped[bool] = mapped_column(Boolean, default=False)

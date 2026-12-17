@@ -42,7 +42,7 @@ def merge_tags(existing: str | None, new: str | None) -> str | None:
 ADDED_BY_YOU = "Added by you"
 FROM_LIST = "From your list"
 NOTE_SAID_NO = "said no to offers before (STOP), so offers stay off"
-NOTE_CUSTOMER = "already a customer: offers left as they are (switch them on from the customer's page, with how they agreed)"
+NOTE_CUSTOMER = "already a customer with offers off: left off (switch them on from the customer's page)"
 
 
 def add_or_update(db: Session, name: str, phone: str, consent_source: str = "", area: str = "",

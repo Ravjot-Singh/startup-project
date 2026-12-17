@@ -29,8 +29,8 @@ DEFAULTS: dict[str, Callable[[], str]] = {
     # Once a customer has paid everything: thank them, and later invite them to order again.
     "send_thank_you": lambda: "true",
     "send_reorder_invites": lambda: "true",
-    # Days after the last bill to invite a reorder, when a customer has too few bills to know their rhythm.
-    "reorder_fallback_days": lambda: "7",
+    # Days after a customer pays everything to send them the current catalogue (an invitation to order again).
+    "reorder_after_days": lambda: "5",
     # The catalogue PDF sent with reorder invites (a stored file id; empty = none uploaded yet).
     "current_catalogue_file_id": lambda: "",
     # Meta's charge per marketing message in India (Rs.), only used to estimate a promotion's cost.
