@@ -40,7 +40,7 @@ WhatsApp and the step-by-step switch to real sending are in [go-live.md](go-live
    |---|---|
    | `DATABASE_URL` | The Neon connection string |
    | `ADMIN_USERNAME` | The owner's login name |
-   | `ADMIN_PASSWORD` | A strong password, 10+ characters |
+   | `ADMIN_PASSWORD` | A strong password, 14+ characters (the app refuses to start with less) |
    | `BUSINESS_NAME` | e.g. `ABC Frozen Foods` |
    | `BUSINESS_UPI_ID` | e.g. `abcfrozen@okaxis` |
    | `WHATSAPP_PROVIDER` | `dryrun` (test mode) for now |
