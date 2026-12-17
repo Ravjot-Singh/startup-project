@@ -239,7 +239,10 @@ def tone_template(rules: list[ReminderRule], invoices: list[Invoice], today: dat
     return r, fit_tone(r.template_name, overdue)
 
 
-def skip_reason(db: Session, customer: Customer, today: date, kind: str = KIND_REMINDER) -> str | None:
+def skip_reason(db: Session, customer: Customer, today: date, kind: str = KIND_REMINDER,
+                paid_today: set[int] | None = None) -> str | None:
+    """Why this message can't go to the customer now, or None. `paid_today` (customer ids with a payment
+    today) saves a query per customer when checking many."""
     if not customer.is_active:
         return "customer inactive"
     if not customer.whatsapp_opt_in:
@@ -251,10 +254,11 @@ def skip_reason(db: Session, customer: Customer, today: date, kind: str = KIND_R
     if kind in (KIND_REORDER, KIND_PROMO) and not customer.marketing_opt_in:
         return "hasn't agreed to offers and catalogues"
     if kind == KIND_REMINDER:
-        paid_today = db.scalar(
-            select(Receipt.id).where(Receipt.customer_id == customer.id, Receipt.received_on == today, Receipt.source != OPENING).limit(1)
-        )
-        if paid_today:
+        if paid_today is not None:
+            if customer.id in paid_today:
+                return "payment recorded today"
+        elif db.scalar(select(Receipt.id).where(Receipt.customer_id == customer.id, Receipt.received_on == today,
+                                                Receipt.source != OPENING).limit(1)):
             return "payment recorded today"
     return None
 
@@ -304,6 +308,11 @@ def plan_reminders(db: Session, today: date) -> list[PlannedReminder]:
         return []
     by_customer = unpaid_by_customer(db)
     done = _done_steps(db, [i.id for invs in by_customer.values() for i in invs])
+    # Two lookups for everyone at once, instead of two queries per customer
+    paid_today = set(db.scalars(select(Receipt.customer_id).where(
+        Receipt.received_on == today, Receipt.source != OPENING, Receipt.customer_id.in_(list(by_customer)))).all())
+    keys = {auto_key(cid, today): cid for cid in by_customer}
+    existing = {m.customer_id: m for m in db.scalars(select(Message).where(Message.idempotency_key.in_(list(keys)))).all()}
 
     plan = []
     for cid in sorted(by_customer):
@@ -317,8 +326,8 @@ def plan_reminders(db: Session, today: date) -> list[PlannedReminder]:
         rule, template = tone_template(rules, invoices, today)
         plan.append(PlannedReminder(
             customer=customer, rule=rule, template=template, steps=steps, content=message_content(customer, invoices, today),
-            skip_reason=skip_reason(db, customer, today),
-            existing=db.scalar(select(Message).where(Message.idempotency_key == auto_key(cid, today))),
+            skip_reason=skip_reason(db, customer, today, paid_today=paid_today),
+            existing=existing.get(cid),
         ))
     return plan
 

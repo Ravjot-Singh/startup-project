@@ -4,10 +4,13 @@
     settings.set_value(db, "sending_paused", True)
 
 Only keys listed in DEFAULTS are allowed, so a typo fails loudly instead of silently reading a default.
+The saved values are read once per database session (one request, or one scheduler tick) and kept in
+`session.info`; set_value updates that copy, and a rollback drops it.
 """
 
 from collections.abc import Callable
 
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from app import config
@@ -68,10 +71,26 @@ def _check(key: str) -> None:
         raise KeyError(f"Unknown setting: {key}")
 
 
+_CACHE = "app_settings"
+
+
+def _saved(db: Session) -> dict[str, str]:
+    """Every saved setting, read in one query the first time a session needs one."""
+    values = db.info.get(_CACHE)
+    if values is None:
+        values = db.info[_CACHE] = {row.key: row.value for row in db.scalars(select(AppSetting))}
+    return values
+
+
+@event.listens_for(Session, "after_rollback")
+def _forget_after_rollback(session: Session) -> None:
+    session.info.pop(_CACHE, None)
+
+
 def get(db: Session, key: str) -> str:
     _check(key)
-    row = db.get(AppSetting, key)
-    return row.value if row else DEFAULTS[key]()
+    values = _saved(db)
+    return values[key] if key in values else DEFAULTS[key]()
 
 
 def get_int(db: Session, key: str) -> int:
@@ -91,6 +110,7 @@ def set_value(db: Session, key: str, value: str | int | bool) -> None:
     else:
         db.add(AppSetting(key=key, value=text))
     db.commit()
+    _saved(db)[key] = text
 
 
 def test_group_phones(db: Session) -> set[str]:
