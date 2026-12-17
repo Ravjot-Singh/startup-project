@@ -29,6 +29,8 @@ async def csrf_protect(request: Request) -> None:
     if request.method != "POST":
         return
     expected = request.session.get(FIELD)
+    if not expected:  # no session (or it expired): refuse without reading the form at all
+        raise HTTPException(status_code=403, detail="Form expired or invalid. Go back, refresh the page and try again.")
     supplied = (await request.form()).get(FIELD)
     if not expected or not isinstance(supplied, str) or not secrets.compare_digest(supplied, expected):
         raise HTTPException(status_code=403, detail="Form expired or invalid. Go back, refresh the page and try again.")

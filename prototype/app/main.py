@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import business, config
+from app.web_guard import BodyLimit, SecurityHeaders
 from app.db import SessionLocal, migrate
 from app.jobs import run_tick
 from app.routes import customer_pages, jobs, live, pages, pay_pages, promo_pages, webhooks
@@ -79,7 +80,8 @@ async def lifespan(app: FastAPI):
             scheduler.shutdown(wait=False)
 
 
-app = FastAPI(title="Payment Reminder System", lifespan=lifespan)
+# No /docs, /redoc or /openapi.json: they would list every page to anyone
+app = FastAPI(title="Payment Reminder System", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(
     SessionMiddleware,
     secret_key=config.SESSION_SECRET,
@@ -87,6 +89,8 @@ app.add_middleware(
     same_site="lax",
     https_only=config.IS_PRODUCTION,
 )
+app.add_middleware(BodyLimit)        # before any form is read
+app.add_middleware(SecurityHeaders)  # outermost: on every response
 app.mount("/static", StaticFiles(directory=Path(__file__).resolve().parent / "static"), name="static")
 app.include_router(jobs.router)
 app.include_router(webhooks.router)

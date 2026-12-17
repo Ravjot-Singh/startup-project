@@ -90,8 +90,8 @@
   <form method="post" action="/customers/{{ c.id }}/schedule">{{ csrf_input(request) }}
     <fieldset class="segmented">
       <legend class="sr-only">Which reminder days</legend>
-      <label><input type="radio" name="mode" value="default" {{ 'checked' if not own_schedule }} onchange="this.form.requestSubmit()"> Use the schedule in Settings</label>
-      <label><input type="radio" name="mode" value="own" {{ 'checked' if own_schedule }} onchange="this.form.requestSubmit()"> Their own days</label>
+      <label><input type="radio" name="mode" value="default" {{ 'checked' if not own_schedule }} data-autosubmit> Use the schedule in Settings</label>
+      <label><input type="radio" name="mode" value="own" {{ 'checked' if own_schedule }} data-autosubmit> Their own days</label>
     </fieldset>
     <noscript><button class="secondary">Save</button></noscript>
   </form>

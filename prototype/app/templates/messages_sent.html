@@ -9,13 +9,13 @@
 <form method="get" class="card filters" aria-label="Filter">
   <div class="form-grid">
     <div class="field"><label for="f-channel">Mode of sending</label>
-      <select id="f-channel" name="channel" onchange="this.form.submit()">
+      <select id="f-channel" name="channel" data-autosubmit>
         <option value="">All</option>
         {% for c in channels %}<option value="{{ c }}" {{ 'selected' if c == channel }}>{{ c | channel_label }}</option>{% endfor %}
       </select>
     </div>
     <div class="field"><label for="f-status">Status</label>
-      <select id="f-status" name="status" onchange="this.form.submit()">
+      <select id="f-status" name="status" data-autosubmit>
         <option value="">All</option>
         {% for st in statuses %}<option value="{{ st }}" {{ 'selected' if st == status }}>{{ st | status_label }}</option>{% endfor %}
       </select>

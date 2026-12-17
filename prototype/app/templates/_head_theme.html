@@ -1,11 +1,4 @@
 {#- Before anything is drawn: use the light/dark choice saved on this device (static/theme.js), so the page never flashes. -#}
-<script>
-  (function () {
-    try {
-      var t = localStorage.getItem('theme')
-      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t)
-    } catch (e) {}
-  })()
-</script>
+<script src="/static/early.js?v={{ asset_v }}"></script>
 <meta name="theme-color" content="#fbf6ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1815" media="(prefers-color-scheme: dark)">

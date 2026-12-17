@@ -18,8 +18,8 @@
   <form method="post" action="/rules/basis">{{ csrf_input(request) }}
     <fieldset class="segmented">
       <legend class="sr-only">Count the days from</legend>
-      <label><input type="radio" name="basis" value="bill" {{ 'checked' if basis == 'bill' }} onchange="this.form.requestSubmit()"> The bill date</label>
-      <label><input type="radio" name="basis" value="due" {{ 'checked' if basis == 'due' }} onchange="this.form.requestSubmit()"> The due date</label>
+      <label><input type="radio" name="basis" value="bill" {{ 'checked' if basis == 'bill' }} data-autosubmit> The bill date</label>
+      <label><input type="radio" name="basis" value="due" {{ 'checked' if basis == 'due' }} data-autosubmit> The due date</label>
     </fieldset>
     <noscript><button class="secondary">Save</button></noscript>
   </form>

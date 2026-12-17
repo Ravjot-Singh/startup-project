@@ -33,6 +33,32 @@
   label()
 })()
 
+// Small page helpers (no inline scripts: the pages' security policy only runs scripts from /static).
+// - <form data-confirm="Remove bill 12?">: asks first; the text is read as plain text, never run.
+// - <input|select data-autosubmit>: sends its form when changed.
+// - <button data-copy="text"> / <button data-copy-from="#input">: copies to the clipboard.
+;(() => {
+  document.addEventListener('submit', e => {
+    const text = e.target.getAttribute && e.target.getAttribute('data-confirm')
+    if (text && !window.confirm(text)) e.preventDefault()
+  })
+  document.addEventListener('change', e => {
+    const el = e.target
+    if (!el.matches('[data-autosubmit]') || !el.form) return
+    el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit()
+  })
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-copy], [data-copy-from]')
+    if (!b) return
+    const input = b.hasAttribute('data-copy-from') ? document.querySelector(b.getAttribute('data-copy-from')) : null
+    const text = input ? input.value : b.getAttribute('data-copy')
+    const done = () => { b.lastChild.textContent = ' Copied' }
+    const fallback = () => { if (input) { input.select(); if (document.execCommand('copy')) done() } }
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, fallback)
+    else fallback()
+  })
+})()
+
 // A form that saves something can't be sent twice by a double tap: its buttons are switched off just after
 // the press (after, so the pressed button's value still goes with the form), and on again if the page is
 // shown from the back button or nothing happened within a few seconds. Buttons the page itself switched off

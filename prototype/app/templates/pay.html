@@ -21,11 +21,6 @@
     <code id="upi-id">{{ biz.upi_id }}</code>
     <button type="button" class="quiet" data-copy="{{ biz.upi_id }}">{{ ui.icon('copy') }} Copy</button>
   </div>
-  <script>
-    document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(b.dataset.copy); b.lastChild.textContent = ' Copied' } catch (e) {}
-    }))
-  </script>
   {% else %}
   <p class="greeting">Please contact {{ biz.name }}{% if biz.phone %} on {{ biz.phone }}{% endif %} to pay.</p>
   {% endif %}

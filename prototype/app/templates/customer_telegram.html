@@ -27,7 +27,7 @@
         <input id="tg-link" value="{{ link }}" readonly>
       </div>
       <div class="actions">
-        <button type="button" class="secondary" data-copy="#tg-link">{{ ui.icon('copy') }} Copy link</button>
+        <button type="button" class="secondary" data-copy-from="#tg-link">{{ ui.icon('copy') }} Copy link</button>
         {% if c.phone %}<a class="btn sun" href="https://wa.me/{{ c.phone }}?text={{ share_text | urlencode }}" target="_blank" rel="noopener">{{ ui.icon('whatsapp') }} Send by WhatsApp</a>{% endif %}
       </div>
       {% if code %}<p class="muted small">Or in Telegram they open the bot and send: <code>/start {{ code }}</code></p>{% endif %}
@@ -39,15 +39,4 @@
   </form>
   {% endif %}
 </section>
-<script>
-  document.addEventListener('click', e => {
-    const b = e.target.closest('[data-copy]')
-    if (!b) return
-    const input = document.querySelector(b.getAttribute('data-copy'))
-    input.select()
-    const done = () => { b.lastChild.textContent = ' Copied' }
-    if (navigator.clipboard) navigator.clipboard.writeText(input.value).then(done, () => document.execCommand('copy') && done())
-    else if (document.execCommand('copy')) done()
-  })
-</script>
 {% endblock %}

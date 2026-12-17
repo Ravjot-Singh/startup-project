@@ -137,8 +137,8 @@ _WEAK = {"", "change-me", "dev-secret-change-me", "change-me-to-a-long-random-st
 def production_problems() -> list[str]:
     """Reasons the current configuration is not safe to run in production (empty list = fine)."""
     problems = []
-    if ADMIN_PASSWORD in _WEAK or len(ADMIN_PASSWORD) < 10:
-        problems.append("ADMIN_PASSWORD must be set to a strong password (10+ characters)")
+    if ADMIN_PASSWORD in _WEAK or len(ADMIN_PASSWORD) < 14:
+        problems.append("ADMIN_PASSWORD must be set to a strong password (14+ characters, e.g. four random words)")
     if SESSION_SECRET in _WEAK or len(SESSION_SECRET) < 32:
         problems.append("SESSION_SECRET must be a random string of 32+ characters")
     if len(TICK_TOKEN) < 24:

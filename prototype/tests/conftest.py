@@ -72,8 +72,10 @@ def db():
 @pytest.fixture
 def client(db, monkeypatch):
     """A TestClient wired to the test database (the app's startup/lifespan is not run)."""
+    from app import login_guard
     from app.main import app
 
+    login_guard.reset()
     monkeypatch.setattr(config, "ADMIN_USERNAME", ADMIN_USER)
     monkeypatch.setattr(config, "ADMIN_PASSWORD", ADMIN_PASS)
     monkeypatch.setattr(config, "WHATSAPP_PROVIDER", "dryrun")
@@ -97,5 +99,5 @@ def logged_in(client):
     token = csrf_from(client.get("/login").text)
     r = client.post("/login", data={"username": ADMIN_USER, "password": ADMIN_PASS, "csrf_token": token})
     assert r.status_code == 303 and r.headers["location"] == "/"
-    client.csrf = token
+    client.csrf = csrf_from(client.get("/settings").text)  # logging in starts a fresh session, with a new token
     return client

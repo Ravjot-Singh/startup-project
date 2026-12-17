@@ -1,6 +1,8 @@
 import hashlib
+import hmac
 import re
 import secrets
+import time as systime
 from functools import lru_cache
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -15,7 +17,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 
-from app import bills, business, catalogue, channels, clock, config, payments, settings, ui
+from app import bills, business, catalogue, channels, clock, config, login_guard, payments, settings, ui
 from app.dashboard import build_today, sending_status
 from app.db import get_db
 from app.importers.outstanding import ImportError_, import_customers, import_outstanding, normalize_phone
@@ -62,9 +64,29 @@ templates.env.globals["asset_v"] = hashlib.sha256(
 
 router = APIRouter(dependencies=[Depends(csrf_protect)])
 
+SESSION_SECONDS = 12 * 60 * 60  # a login lasts 12 hours, however much the app is used
+
+
+def _password_mark() -> str:
+    """Stored in the session at login: changing ADMIN_PASSWORD (or SESSION_SECRET) logs everyone out."""
+    return hmac.new(config.SESSION_SECRET.encode(), b"pw:" + config.ADMIN_PASSWORD.encode(), hashlib.sha256).hexdigest()[:20]
+
+
+def logged_in_user(request: Request) -> str | None:
+    s = request.session
+    user, at = s.get("user"), s.get("at")
+    if not user or s.get("pw") != _password_mark() or not isinstance(at, (int, float)):
+        return None
+    if not 0 <= systime.time() - at < SESSION_SECONDS:
+        return None
+    return user
+
+
 def require_login(request: Request) -> str:
-    user = request.session.get("user")
+    user = logged_in_user(request)
     if not user:
+        if request.session.get("user"):
+            request.session.clear()  # expired, or the password changed
         raise HTTPException(status_code=303, headers={"Location": "/login"})
     return user
 
@@ -100,10 +122,20 @@ def login_page(request: Request):
 
 @router.post("/login")
 def login(request: Request, username: str = Form(...), password: str = Form(...)):
-    ok = secrets.compare_digest(username, config.ADMIN_USERNAME) & secrets.compare_digest(password, config.ADMIN_PASSWORD)
+    ip = login_guard.client_ip(request)
+    wait = login_guard.wait_seconds(ip, username)
+    if wait:  # too many wrong tries: not even checked
+        return render(request, "login.html", {"error": f"Too many wrong tries. Wait {login_guard.wait_text(wait)}, then try again."},
+                      status_code=429)
+    # compared as bytes: any characters work, and the time taken doesn't give the password away
+    ok = (secrets.compare_digest(username.encode(), config.ADMIN_USERNAME.encode())
+          & secrets.compare_digest(password.encode(), config.ADMIN_PASSWORD.encode()))
     if not ok:
+        login_guard.failed(ip, username)
         return render(request, "login.html", {"error": "Wrong username or password"}, status_code=401)
-    request.session["user"] = username
+    login_guard.succeeded(ip, username)
+    request.session.clear()  # a fresh session (and CSRF token) for the logged-in user
+    request.session.update({"user": username, "at": int(systime.time()), "pw": _password_mark()})
     return redirect("/")
 
 

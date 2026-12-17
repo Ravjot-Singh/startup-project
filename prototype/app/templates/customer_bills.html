@@ -30,7 +30,7 @@
           </form>
           {% endif %}
           {% if inv.id in removable %}
-          <form method="post" action="/invoices/{{ inv.id }}/remove" onsubmit="return confirm('Remove bill {{ inv.invoice_no }}?')">{{ csrf_input(request) }}
+          <form method="post" action="/invoices/{{ inv.id }}/remove" data-confirm="Remove bill {{ inv.invoice_no }}?">{{ csrf_input(request) }}
             <button class="quiet">Remove</button>
           </form>
           {% endif %}
