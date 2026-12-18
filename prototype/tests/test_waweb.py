@@ -70,8 +70,10 @@ def test_sender_refusal_and_being_down_are_failures_not_crashes(sidecar, db):
     assert not r.ok and "isn't running" in r.error
 
 
-def test_only_writes_to_people_who_wrote_first(sidecar, db):
+def test_writes_to_anyone_unless_told_to_wait_for_them(sidecar, db):
     ch = waweb.waweb_channel(db)
+    assert ch.unavailable_reason(db, customer(db, phone="919833333333")) is None  # off by default
+    settings.set_value(db, "waweb_known_only", True)
     stranger = customer(db)
     assert ch.unavailable_reason(db, stranger) == waweb.NOT_KNOWN
     settings.set_value(db, "waweb_allow_phones", "919800000001")
@@ -83,6 +85,7 @@ def test_only_writes_to_people_who_wrote_first(sidecar, db):
 
 
 def test_the_linked_phone_may_always_write_to_itself(sidecar, client, db):
+    settings.set_value(db, "waweb_known_only", True)
     ch = waweb.waweb_channel(db)
     me = customer(db)  # 919800000001
     assert ch.unavailable_reason(db, me) == waweb.NOT_KNOWN and "Also allowed" in waweb.NOT_KNOWN

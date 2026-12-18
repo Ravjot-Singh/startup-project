@@ -37,7 +37,8 @@
   {% endif %}
   <p class="muted small"><span data-waweb="sent">{{ ch.waweb_sent_today }}</span> of {{ ch.waweb_settings.waweb_daily_cap }} messages sent today.
     <strong>Use a spare number only:</strong> this way of sending isn't allowed by WhatsApp and the number can be banned. To keep it safe
-    it writes only to people who wrote to it first, one message at a time with pauses.</p>
+    it sends a few messages a day, one at a time with pauses. For extra safety, switch on
+    “Only write to people who wrote first” below.</p>
   <details class="section">
     <summary>Safety limits</summary>
     <form method="post" action="/settings/waweb" class="form-grid">{{ csrf_input(request) }}
@@ -47,7 +48,7 @@
         <input id="waweb-min" name="min_gap" type="number" min="3" max="600" value="{{ ch.waweb_settings.waweb_min_gap_seconds }}"></div>
       <div class="field"><label for="waweb-max">to (seconds)</label>
         <input id="waweb-max" name="max_gap" type="number" min="3" max="900" value="{{ ch.waweb_settings.waweb_max_gap_seconds }}"></div>
-      <label class="check"><input type="checkbox" name="known_only" value="true" {{ 'checked' if ch.waweb_known_only }}> Only write to people who wrote first</label>
+      <label class="check"><input type="checkbox" name="known_only" value="true" {{ 'checked' if ch.waweb_known_only }}> Only write to people who wrote first <span class="help">(safer; each customer must send “hi” first)</span></label>
       <div class="field"><label for="waweb-allow">Also allowed <span class="help">(numbers, comma separated)</span></label>
         <input id="waweb-allow" name="allow" maxlength="500" inputmode="tel" value="{{ ch.waweb_allow }}" placeholder="your own test phones"></div>
       <div class="field"><button class="secondary">Save</button></div>

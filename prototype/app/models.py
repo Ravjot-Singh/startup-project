@@ -72,8 +72,8 @@ class Customer(Base):
     telegram_chat_id: Mapped[str | None] = mapped_column(String(32), index=True)
     telegram_link_code: Mapped[str | None] = mapped_column(String(32), unique=True)
     telegram_linked_at: Mapped[datetime | None] = mapped_column(DateTime)
-    # When they first messaged the unofficial WhatsApp (demo) number. That number only writes to people who
-    # wrote to it first, which keeps it safe from being reported and banned.
+    # When they first messaged the unofficial WhatsApp (demo) number. With "Only write to people who wrote
+    # first" on in Settings, that number only writes to them, which makes it less likely to be banned.
     waweb_known_at: Mapped[datetime | None] = mapped_column(DateTime)
     # Hour of the day (0-23) their automatic reminders go out from; None = the hour in Settings
     send_hour: Mapped[int | None] = mapped_column(Integer)

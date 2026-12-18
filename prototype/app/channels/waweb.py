@@ -2,8 +2,8 @@
 demo number by QR code. For testing and demos only: it is against WhatsApp's terms.
 
 Keeping that number from being banned:
-  * it only writes to people who wrote to it first (or are on the allowed list in Settings, or are the
-    linked phone itself);
+  * if switched on in Settings (off by default), it only writes to people who wrote to it first (or are on
+    the allowed list in Settings, or are the linked phone itself);
   * at most `waweb_daily_cap` messages a day;
   * the program sends one at a time, with a random pause and "typing..." before each.
 

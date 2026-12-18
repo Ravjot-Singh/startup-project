@@ -39,7 +39,7 @@
           {% elif c.waweb_known_at %}They messaged the demo number {{ c.waweb_known_at | when_phrase(today) }}.
           {% elif reach.waweb_own %}This is the linked demo phone itself.
           {% elif reach.waweb_allowed %}On your allowed list in Settings.
-          {% elif reach.waweb_ready %}Ready: the demo number may write to anyone (Settings → Channels).
+          {% elif reach.waweb_ready %}Ready to send from the demo phone.
           {% else %}To keep the demo number safe it only writes to people who wrote first. Ask them to send “hi” to it,
             or add their number under Settings → Channels → Safety limits → Also allowed.{% endif %}
         </div>

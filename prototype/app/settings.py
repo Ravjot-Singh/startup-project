@@ -53,8 +53,9 @@ DEFAULTS: dict[str, Callable[[], str]] = {
     "waweb_daily_cap": lambda: "30",
     "waweb_min_gap_seconds": lambda: "8",
     "waweb_max_gap_seconds": lambda: "20",
-    # and only to people who messaged that number first (or are listed below, as 91XXXXXXXXXX, comma separated).
-    "waweb_known_only": lambda: "true",
+    # Optional (off unless switched on in Settings): only to people who messaged that number first, or are
+    # listed below (91XXXXXXXXXX, comma separated). Safer for the number, but every customer must write first.
+    "waweb_known_only": lambda: "false",
     "waweb_allow_phones": lambda: "",
     # The demo phone's own number, noted when it links: it may always write to itself (no ban risk there).
     "waweb_me": lambda: "",

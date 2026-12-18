@@ -53,9 +53,10 @@ be flagged than one from home, so keep its sends few there.
 
 WhatsApp bans numbers that message strangers in bulk or get reported. The app is strict about this:
 
-- **It only writes to people who wrote to it first.** Ask each test customer to send “hi” to the demo
-  number once; their page then says *Ready*. Anyone else is skipped (or reached on Telegram instead), with
-  the reason shown. You can list your own test phones under *Safety limits → Also allowed*. The linked
+- **Optional: only people who wrote first.** Off by default. Switch on *Settings → Channels → Safety limits →
+  Only write to people who wrote first* for extra safety: then each test customer must send “hi” to the demo
+  number once before their page says *Ready*, and anyone else is skipped (or reached on Telegram instead),
+  with the reason shown. You can list your own test phones under *Safety limits → Also allowed*. The linked
   phone's own number is always allowed (a test message to yourself), and this list is kept in the app's
   database, so an online copy starts with an empty one.
 - **One message at a time**, with a random pause (8–20 seconds by default) and “typing…” before each one.
@@ -145,8 +146,8 @@ Things to know:
   send to the number at night usually reach the app when it wakes; for a demo, open the app a minute early.
 - **Ban risk.** A login from a server's address is more likely to be flagged by WhatsApp than one from home.
   Keep sends few: the daily limit in Settings, and at most `WAWEB_HARD_DAILY_CAP` (30 in `render.yaml`)
-  whatever Settings says. The other safety rules (one at a time, random pauses, only people who wrote first)
-  apply online too.
+  whatever Settings says. The other safety rules (one at a time, random pauses, and “only people who wrote
+  first” if you switch it on) apply online too.
 - **One copy per number.** Don't link the same number on your computer while the online app uses it: the
   second copy takes over and the first one stops ("replaced" on the Settings page). During a deploy Render
   starts the new copy before stopping the old one; the old one steps back by itself.
