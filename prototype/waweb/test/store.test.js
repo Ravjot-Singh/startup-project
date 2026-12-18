@@ -80,6 +80,17 @@ test('big batches are split, clear forgets everything', async () => {
   assert.equal(await db.get('pre-key-1'), null)
 })
 
+test('changes close together go to the app in one call, the latest value winning', async () => {
+  const app = fakeApp()
+  const db = make(app)
+  await Promise.all([db.set('a', { v: 1 }), db.setMany({ b: { v: 2 }, a: { v: 3 } }), db.set('c', null)])
+  assert.equal(app.calls.filter(c => c.path === 'set').length, 1)
+  assert.deepEqual(await make(app).getMany(['a', 'b', 'c']), { a: { v: 3 }, b: { v: 2 }, c: null })
+  await db.set('d', { v: 4 })
+  assert.equal(app.calls.filter(c => c.path === 'set').length, 2)
+  await db.flush()
+})
+
 test('waits for the app while it is still starting', async () => {
   const app = fakeApp({ failFirst: 3 })
   const db = make(app)

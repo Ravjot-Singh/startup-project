@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app import config
 from app.db import get_db
@@ -140,7 +141,8 @@ async def _from_waweb(request: Request) -> dict:
 
 @router.post("/waweb")
 async def waweb_receive(request: Request, db: Session = Depends(get_db)):
-    handle_waweb(db, await _from_waweb(request))
+    # database work off the event loop: a slow database must not hold up every other page
+    await run_in_threadpool(handle_waweb, db, await _from_waweb(request))
     return {"ok": True}
 
 
@@ -160,23 +162,13 @@ def _state_keys(keys) -> list[str]:
     return keys
 
 
-@router.post("/waweb/state/get")
-async def waweb_state_get(request: Request, db: Session = Depends(get_db)):
-    keys = _state_keys((await _from_waweb(request)).get("keys"))
+def _read_state(db: Session, keys: list[str]) -> dict[str, str]:
     rows = db.scalars(select(WawebState).where(WawebState.key.in_(keys))).all() if keys else []
-    return {"values": {row.key: row.value for row in rows}}
+    return {row.key: row.value for row in rows}
 
 
-@router.post("/waweb/state/set")
-async def waweb_state_set(request: Request, db: Session = Depends(get_db)):
-    """{values: {key: encrypted value, or null to delete}}"""
-    values = (await _from_waweb(request)).get("values")
-    if not isinstance(values, dict):
-        raise HTTPException(status_code=400, detail="values: an object")
-    keys = _state_keys(list(values))
-    if not all(v is None or (isinstance(v, str) and len(v) <= STATE_VALUE) for v in values.values()):
-        raise HTTPException(status_code=400, detail="bad value")
-    existing = {row.key: row for row in db.scalars(select(WawebState).where(WawebState.key.in_(keys)))} if keys else {}
+def _save_state(db: Session, values: dict) -> None:
+    existing = {row.key: row for row in db.scalars(select(WawebState).where(WawebState.key.in_(list(values))))} if values else {}
     for key, value in values.items():
         row = existing.get(key)
         if value is None:
@@ -187,6 +179,29 @@ async def waweb_state_set(request: Request, db: Session = Depends(get_db)):
         else:
             row.value = value
     db.commit()
+
+
+def _clear_state(db: Session) -> None:
+    db.execute(delete(WawebState))
+    db.commit()
+
+
+@router.post("/waweb/state/get")
+async def waweb_state_get(request: Request, db: Session = Depends(get_db)):
+    keys = _state_keys((await _from_waweb(request)).get("keys"))
+    return {"values": await run_in_threadpool(_read_state, db, keys)}
+
+
+@router.post("/waweb/state/set")
+async def waweb_state_set(request: Request, db: Session = Depends(get_db)):
+    """{values: {key: encrypted value, or null to delete}}"""
+    values = (await _from_waweb(request)).get("values")
+    if not isinstance(values, dict):
+        raise HTTPException(status_code=400, detail="values: an object")
+    _state_keys(list(values))
+    if not all(v is None or (isinstance(v, str) and len(v) <= STATE_VALUE) for v in values.values()):
+        raise HTTPException(status_code=400, detail="bad value")
+    await run_in_threadpool(_save_state, db, values)
     return {"ok": True}
 
 
@@ -194,8 +209,7 @@ async def waweb_state_set(request: Request, db: Session = Depends(get_db)):
 async def waweb_state_clear(request: Request, db: Session = Depends(get_db)):
     """Logged out: forget the whole login."""
     await _from_waweb(request)
-    db.execute(delete(WawebState))
-    db.commit()
+    await run_in_threadpool(_clear_state, db)
     return {"ok": True}
 
 

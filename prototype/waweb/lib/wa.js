@@ -1,10 +1,15 @@
 // The WhatsApp connection (Baileys): logging in by QR code, sending, receipts and replies.
 
-import makeWASocket, { DisconnectReason, isJidBroadcast, isJidGroup, isJidStatusBroadcast, isLidUser, isPnUser, jidNormalizedUser } from 'baileys'
+import makeWASocket, { DisconnectReason, isJidBroadcast, isJidGroup, isJidNewsletter, isJidStatusBroadcast, isLidUser, isPnUser, jidNormalizedUser } from 'baileys'
 import QRCode from 'qrcode'
 
 // WhatsApp's message status numbers -> the app's words
 const STATUS = { 0: 'failed', 2: 'sent', 3: 'delivered', 4: 'read', 5: 'read' }
+
+// Chats the app never uses: groups, broadcast lists, status updates and channels. Ignoring them means WhatsApp's
+// traffic for them is never decrypted or stored, which on a personal number is most of it (and online the free
+// server has only 512 MB and a slice of a CPU).
+export const ignoredJid = jid => Boolean(isJidGroup(jid) || isJidBroadcast(jid) || isJidStatusBroadcast(jid) || isJidNewsletter(jid))
 
 export const phoneFromJid = jid => (jid || '').split('@')[0].split(':')[0].replace(/\D/g, '')
 
@@ -47,6 +52,10 @@ export class WhatsApp {
       logger: this.logger.child({ module: 'baileys' }, { level: process.env.WAWEB_BAILEYS_LOG_LEVEL || 'warn' }),
       markOnlineOnConnect: false,  // the phone keeps getting notifications, and it looks less like a bot
       syncFullHistory: false,
+      // Never download old chats: the app only needs new messages, and a linked phone's recent history can be
+      // tens of MB, more than the free server's memory holds
+      shouldSyncHistoryMessage: () => false,
+      shouldIgnoreJid: ignoredJid,
       generateHighQualityLinkPreview: false,
     })
     this.sock = sock
@@ -149,7 +158,7 @@ export class WhatsApp {
     for (const msg of messages) {
       const key = msg.key || {}
       const jid = key.remoteJid
-      if (key.fromMe || !jid || isJidGroup(jid) || isJidBroadcast(jid) || isJidStatusBroadcast(jid)) continue
+      if (key.fromMe || !jid || ignoredJid(jid)) continue
       // Newer WhatsApp hides the number behind a "LID"; the phone number then comes as the alternative id.
       const pnJid = isPnUser(jid) ? jid : (isLidUser(jid) && key.remoteJidAlt && isPnUser(key.remoteJidAlt) ? key.remoteJidAlt : null)
       if (!pnJid) continue

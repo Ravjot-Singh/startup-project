@@ -39,7 +39,7 @@ export class AppStateStore {
    * @param {string} opts.appUrl   the app, e.g. http://127.0.0.1:10000
    * @param {string} opts.secret   the secret shared with the app (WAWEB_SECRET)
    */
-  constructor({ appUrl, secret, logger, fetchImpl = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
+  constructor({ appUrl, secret, logger, fetchImpl = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), batchMs = 150 }) {
     if (!secret) throw new Error('no secret to encrypt the login with')
     this.appUrl = appUrl.replace(/\/$/, '')
     this.secret = secret
@@ -50,6 +50,9 @@ export class AppStateStore {
     this.nameKey = createHash('sha256').update(`waweb-store:name:${secret}`).digest()
     this.cache = new Map()            // name -> value (null: known to be missing)
     this.writing = Promise.resolve()  // writes go one after another, in order
+    this.batchMs = batchMs            // changes within this long go to the app together, in one call
+    this.pending = new Map()          // name -> value or null, not handed to the app yet
+    this.batch = null                 // resolves once the pending changes are saved
   }
 
   rowName(name) { return createHmac('sha256', this.nameKey).update(name).digest('hex') }
@@ -112,34 +115,49 @@ export class AppStateStore {
 
   async get(name, tries) { return (await this.getMany([name], tries))[name] }
 
-  /** Saves {name: value, or null to delete}. Resolves once the app has it. */
+  /** Saves {name: value, or null to delete}. Resolves once the app has it (changes close together go in one call). */
   setMany(entries) {
-    const names = Object.keys(entries)
-    for (const n of names) this.cache.set(n, entries[n] ?? null)
-    const payload = names.map(n => {
-      const row = this.rowName(n)
-      return [row, entries[n] == null ? null : this.encrypt(row, entries[n])]
-    })
-    const job = this.writing.then(async () => {
-      for (let i = 0; i < payload.length; i += BATCH) {
-        await this.call('set', { values: Object.fromEntries(payload.slice(i, i + BATCH)) })
-      }
-    })
-    this.writing = job.catch(err => this.logger?.error({ err: err.message }, 'could not save the WhatsApp login'))
-    return job
+    for (const n of Object.keys(entries)) {
+      this.cache.set(n, entries[n] ?? null)
+      this.pending.set(n, entries[n] ?? null)
+    }
+    if (!this.batch) {
+      this.batch = this.sleep(this.batchMs).then(() => {
+        const changes = [...this.pending]
+        this.pending = new Map()
+        this.batch = null
+        if (!changes.length) return this.writing // cleared meanwhile
+        const payload = changes.map(([n, value]) => {
+          const row = this.rowName(n)
+          return [row, value == null ? null : this.encrypt(row, value)]
+        })
+        const job = this.writing.then(async () => {
+          for (let i = 0; i < payload.length; i += BATCH) {
+            await this.call('set', { values: Object.fromEntries(payload.slice(i, i + BATCH)) })
+          }
+        })
+        this.writing = job.catch(err => this.logger?.error({ err: err.message }, 'could not save the WhatsApp login'))
+        return job
+      })
+    }
+    return this.batch
   }
 
   set(name, value) { return this.setMany({ [name]: value }) }
 
   async clear() {
     this.cache.clear()
+    this.pending.clear()
     const job = this.writing.then(() => this.call('clear', {}))
     this.writing = job.catch(err => this.logger?.error({ err: err.message }, 'could not clear the WhatsApp login'))
     return job
   }
 
-  /** Waits for the saves already started (on the way out). */
-  flush() { return this.writing }
+  /** Waits for the saves already asked for (on the way out). */
+  async flush() {
+    if (this.batch) await this.batch.catch(() => {})
+    await this.writing
+  }
 }
 
 /** Baileys' login state ({state, saveCreds}) kept in an AppStateStore, like useMultiFileAuthState does in files. */
