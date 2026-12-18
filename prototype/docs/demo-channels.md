@@ -55,7 +55,9 @@ WhatsApp bans numbers that message strangers in bulk or get reported. The app is
 
 - **It only writes to people who wrote to it first.** Ask each test customer to send “hi” to the demo
   number once; their page then says *Ready*. Anyone else is skipped (or reached on Telegram instead), with
-  the reason shown. You can list your own test phones under *Safety limits → Also allowed*.
+  the reason shown. You can list your own test phones under *Safety limits → Also allowed*. The linked
+  phone's own number is always allowed (a test message to yourself), and this list is kept in the app's
+  database, so an online copy starts with an empty one.
 - **One message at a time**, with a random pause (8–20 seconds by default) and “typing…” before each one.
 - **A daily limit** (30 by default, never more than 100). Every message counts, including the daily
   reminders from the bill-date schedule: with a limit of 1, that day's reminder uses it up and anything

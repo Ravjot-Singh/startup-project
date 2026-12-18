@@ -72,9 +72,12 @@ def reach(db: Session, c: Customer) -> dict:
            "can_message": bool((c.phone or c.telegram_chat_id) and c.whatsapp_opt_in),
            "default_channel": settings.get(db, "default_channel")}
     if "waweb" in enabled:
+        from app.channels import waweb
+
+        out["waweb_own"] = waweb.is_own_number(db, c)
         out["waweb_allowed"] = bool(c.phone and c.phone in settings.waweb_allow_phones(db))
         out["waweb_known_only"] = settings.get_bool(db, "waweb_known_only")
-        out["waweb_ready"] = bool(c.phone and (c.waweb_known_at or out["waweb_allowed"] or not out["waweb_known_only"]))
+        out["waweb_ready"] = waweb.is_known(db, c)
     return out
 
 

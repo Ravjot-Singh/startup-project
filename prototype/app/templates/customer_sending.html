@@ -37,8 +37,11 @@
         <div class="muted small">
           {% if not c.phone %}Add their WhatsApp number first.
           {% elif c.waweb_known_at %}They messaged the demo number {{ c.waweb_known_at | when_phrase(today) }}.
-          {% elif reach.waweb_ready %}On your allowed list in Settings.
-          {% else %}To keep the demo number safe it only writes to people who wrote first. Ask them to send “hi” to it.{% endif %}
+          {% elif reach.waweb_own %}This is the linked demo phone itself.
+          {% elif reach.waweb_allowed %}On your allowed list in Settings.
+          {% elif reach.waweb_ready %}Ready: the demo number may write to anyone (Settings → Channels).
+          {% else %}To keep the demo number safe it only writes to people who wrote first. Ask them to send “hi” to it,
+            or add their number under Settings → Channels → Safety limits → Also allowed.{% endif %}
         </div>
       </div>
       {% if reach.waweb_ready %}<span class="badge ok end">Ready</span>{% else %}<span class="badge skipped end">Not yet</span>{% endif %}

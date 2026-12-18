@@ -82,6 +82,22 @@ def test_only_writes_to_people_who_wrote_first(sidecar, db):
     assert ch.unavailable_reason(db, customer(db, phone=None, owes=False)) == "no phone number"
 
 
+def test_the_linked_phone_may_always_write_to_itself(sidecar, client, db):
+    ch = waweb.waweb_channel(db)
+    me = customer(db)  # 919800000001
+    assert ch.unavailable_reason(db, me) == waweb.NOT_KNOWN and "Also allowed" in waweb.NOT_KNOWN
+    secret = {"X-Waweb-Secret": "s" * 40}
+    assert client.post("/webhooks/waweb", json={"type": "connection", "state": "open", "me": "919800000001"},
+                       headers=secret).status_code == 200
+    db.expire_all()
+    assert settings.get(db, "waweb_me") == "919800000001"
+    assert ch.unavailable_reason(db, db.get(Customer, me.id)) is None
+    assert ch.unavailable_reason(db, customer(db, phone="919822222222")) == waweb.NOT_KNOWN  # others still wait
+    client.post("/webhooks/waweb", json={"type": "connection", "state": "logged_out"}, headers=secret)
+    db.expire_all()
+    assert settings.get(db, "waweb_me") == ""
+
+
 def test_daily_limit(sidecar, db):
     settings.set_value(db, "waweb_daily_cap", 2)
     c = customer(db, waweb_known_at=NOON)

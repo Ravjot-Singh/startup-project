@@ -16,7 +16,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app import config
+from app import config, settings
 from app.db import get_db
 from app.models import FAILED, MSG_SENDING, Customer, InboundMessage, Message, WawebState
 from app.whatsapp.templates import MARKETING_STOP_WORDS, START_WORDS, STOP_WORDS
@@ -120,7 +120,12 @@ def handle_waweb(db: Session, event: dict) -> None:
             customer.waweb_known_at = clock.now()  # they wrote first: the demo number may now write to them
         apply_opt_out_words(customer, text)
     elif kind == "connection":
-        log.info("WhatsApp demo number: %s %s", event.get("state"), event.get("me") or "")
+        state, me = event.get("state"), str(event.get("me") or "")[:20]
+        log.info("WhatsApp demo number: %s %s", state, me)
+        if state == "open" and me.isdigit() and me != settings.get(db, "waweb_me"):
+            settings.set_value(db, "waweb_me", me)  # it may always write to its own number
+        elif state == "logged_out" and settings.get(db, "waweb_me"):
+            settings.set_value(db, "waweb_me", "")
     db.commit()
 
 

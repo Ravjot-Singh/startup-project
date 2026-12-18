@@ -2,7 +2,8 @@
 demo number by QR code. For testing and demos only: it is against WhatsApp's terms.
 
 Keeping that number from being banned:
-  * it only writes to people who wrote to it first (or are on the allowed list in Settings);
+  * it only writes to people who wrote to it first (or are on the allowed list in Settings, or are the
+    linked phone itself);
   * at most `waweb_daily_cap` messages a day;
   * the program sends one at a time, with a random pause and "typing..." before each.
 
@@ -26,7 +27,8 @@ from app.whatsapp.provider import MediaFile, SendResult
 
 log = logging.getLogger("reminders.waweb")
 
-NOT_KNOWN = "hasn't messaged the demo number yet (ask them to send “hi” to it first)"
+NOT_KNOWN = ("hasn't messaged the demo number yet (ask them to send “hi” to it first, or add their number"
+             " under Settings → Channels → Safety limits → Also allowed)")
 
 
 @lru_cache(maxsize=1)
@@ -64,10 +66,15 @@ def sent_today(db: Session, now: datetime | None = None) -> int:
         Message.sent_at >= datetime.combine(today, time.min))) or 0
 
 
+def is_own_number(db: Session, customer: Customer) -> bool:
+    """The customer is the linked demo phone itself (a test message to yourself)."""
+    return bool(customer.phone and customer.phone == settings.get(db, "waweb_me"))
+
+
 def is_known(db: Session, customer: Customer) -> bool:
     if customer.waweb_known_at is not None or not settings.get_bool(db, "waweb_known_only"):
         return True
-    return bool(customer.phone and customer.phone in settings.waweb_allow_phones(db))
+    return bool(customer.phone and (customer.phone in settings.waweb_allow_phones(db) or is_own_number(db, customer)))
 
 
 class WawebChannel:
